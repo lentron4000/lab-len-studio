@@ -1,0 +1,428 @@
+*,
+*:focus,
+*:focus-visible {
+  outline: none;
+}
+:root {
+  --ink: #f2f2f0;
+  --muted: #8e9096;
+  --line: #2a2b2e;
+  --glow: rgb(222, 104, 128);
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0c0a0d;
+  color: var(--ink);
+}
+
+#stage {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  touch-action: none;
+  cursor: pointer;
+}
+
+#hint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 120px;
+  margin: 0 auto;
+  max-width: 960px;
+  padding: 0 16px;
+  text-align: center;
+  font:
+    12px/1.5 'IBM Plex Mono',
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #8a6a70;
+  pointer-events: none;
+}
+
+#warning {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 210px;
+  margin: 0;
+  text-align: center;
+  font:
+    12px/1.5 'IBM Plex Mono',
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #c9a0a8;
+  pointer-events: none;
+}
+
+#toast {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  margin: 0;
+  text-align: center;
+  font:
+    12px/1.5 'IBM Plex Mono',
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #fff;
+  mix-blend-mode: difference;
+  pointer-events: none;
+}
+
+
+/* ---- Top bar (as the lab's other experiments): burger and name left, Len Studio centred, over a soft
+   shade. (The burger and drawer: shared/lab-nav.css.) */
+.top {
+  position: fixed;
+  /* (Over the lab's drawer, so the burger stays in reach to close it.) */
+  z-index: 6;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 28px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px 24px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
+.top h1 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.brand {
+  display: block;
+  height: 15px;
+  color: #ffffff;
+  pointer-events: auto;
+  line-height: 0;
+}
+.brand svg {
+  height: 100%;
+  width: auto;
+  display: block;
+}
+.brand svg [fill]:not([fill='none']) {
+  fill: currentColor;
+}
+@media (max-width: 700px) {
+  .top h1 {
+    white-space: nowrap;
+  }
+  .top .series {
+    display: none;
+  }
+}
+
+/* ---- The drawer's controls: MIDI, then the sound, the arp and the tunnel. */
+.drawer h2 {
+  margin-top: 28px;
+}
+.drawer .midi h2 {
+  margin-top: 0;
+}
+.midi-status {
+  margin: 0 0 12px;
+  font: 400 12px/1.45 var(--sans);
+  color: var(--muted);
+}
+.midi-status.live::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #30a46c;
+  vertical-align: 1px;
+}
+.midi-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.drawer .pill {
+  min-width: 52px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font: 500 11px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.drawer .pill:hover {
+  border-color: var(--muted);
+}
+.drawer .pill.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #141516;
+}
+.drawer .pill.quiet {
+  color: var(--muted);
+}
+.drawer .pill[hidden] {
+  display: none;
+}
+.controls {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.control {
+  display: grid;
+  grid-template-columns: 82px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+  font: 500 13px var(--sans);
+}
+.control .pill {
+  justify-self: start;
+}
+.control input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.control .badge {
+  min-width: 0;
+  font: 400 10px var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* Map mode: every control can be chosen; the one chosen waits for a knob or pad. */
+.mapping .control {
+  cursor: pointer;
+  margin: 0 -10px;
+  padding: 0 10px;
+}
+.mapping .control:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.mapping .control .badge {
+  color: var(--ink);
+}
+.mapping .control.picked {
+  background: color-mix(in srgb, var(--glow) 22%, transparent);
+  box-shadow: inset 2px 0 0 var(--glow);
+}
+.mapping .control.picked .badge::before {
+  content: 'Move a control… ';
+  color: var(--glow);
+}
+
+/* ---- The keybed: a slim strip of hairline keys along the bottom. They light as they're held and glow,
+   in the rings' colour, as they sound. */
+#keybed {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 32px));
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+#keybed .keys {
+  position: relative;
+  height: 44px;
+  display: flex;
+  gap: 3px;
+}
+/* The arp, above the keys: a small light and its name, lit while it's on. */
+#keybed .arp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.4);
+  font: 500 9px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+#keybed .arp::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-sizing: border-box;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+#keybed .arp:hover {
+  color: rgba(255, 255, 255, 0.7);
+}
+#keybed .arp.on {
+  color: #fff;
+}
+#keybed .arp.on::before {
+  border-color: var(--glow);
+  background: var(--glow);
+  box-shadow: 0 0 8px var(--glow);
+}
+#keybed .key {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 4px;
+  border-radius: 4px;
+  font: 400 9px/1 var(--mono);
+  color: rgba(255, 255, 255, 0.4);
+  cursor: pointer;
+  transition:
+    background 0.4s ease-out,
+    box-shadow 0.5s ease-out,
+    border-color 0.4s ease-out;
+}
+#keybed .white {
+  flex: 1;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.03);
+}
+#keybed .black {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  width: 5%;
+  height: 58%;
+  transform: translateX(calc(-50% - 1.5px));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  /* (As the white keys look, but solid, so their edges don't show through.) */
+  background: rgb(19, 17, 20);
+}
+#keybed .key.down {
+  border-color: color-mix(in srgb, var(--glow) 80%, white);
+  background: color-mix(in srgb, var(--glow) 35%, transparent);
+  transition-duration: 0.04s;
+}
+#keybed .key.sound {
+  border-color: color-mix(in srgb, var(--glow) 50%, white);
+  background: var(--glow);
+  color: #fff;
+  box-shadow:
+    0 0 12px var(--glow),
+    0 0 32px color-mix(in srgb, var(--glow) 55%, transparent);
+  transition-duration: 0.02s;
+}
+
+/* Start and stop, top right. */
+.go {
+  justify-self: end;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font: 500 11px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.go:hover {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+/* A play triangle, or a stop square. */
+.go::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 4.5px 0 4.5px 8px;
+  border-color: transparent transparent transparent currentColor;
+}
+.go.on::before {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  background: currentColor;
+}
+
+/* Bottom left: the octave, between its keys. */
+#octave {
+  position: fixed;
+  left: 16px;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 10px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+  user-select: none;
+  -webkit-user-select: none;
+}
+#octave .value {
+  min-width: 2ch;
+  text-align: center;
+  color: #fff;
+}
+#octave .step {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+#octave kbd {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  font: 400 9px/1 var(--mono);
+  color: rgba(255, 255, 255, 0.55);
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+#octave .step:hover kbd {
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+}

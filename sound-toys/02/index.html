@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Sound Toy 02</title>
+    <meta
+      name="description"
+      content="A sound toy by Lenny Ford (len.studio): a tunnel on the beat, ring after ring, round, square or triangular."
+    />
+    <meta name="author" content="Lenny Ford, Len Studio" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap"
+    />
+  </head>
+  <body>
+    <canvas id="stage" aria-label="A tunnel. Each kick adds a ring at its far end."></canvas>
+    <header class="top">
+      <div class="title">
+        <button class="burger" id="menu" type="button" aria-controls="drawer" aria-expanded="false" aria-label="Menu">
+          <span></span><span></span>
+        </button>
+        <h1><span class="series">Sound Toy </span>02</h1>
+      </div>
+      <a class="brand" href="https://len.studio" target="_blank" rel="noopener" aria-label="Len Studio"
+        ><svg viewBox="0 0 196 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+          <path d="M0 30V0H25.7316V14.75H58.2981V30H0Z" fill="#B7FF9A" />
+          <path
+            d="M66.82 30V0H123.108V8.09211H92.5515V10.7368H122.404V18.8289H92.5515V21.9079H124.012V30H66.82Z"
+            fill="#B7FF9A"
+          />
+          <path
+            d="M132.978 30V0H167.555L175.495 26.0526V0H196V30H161.524L153.483 3.9079V30H132.978Z"
+            fill="#B7FF9A"
+          /></svg
+      ></a>
+      <button class="go" id="go" type="button">Start</button>
+    </header>
+
+    <!-- The drawer: the sound, MIDI and the tunnel's controls, and a level up, the lab's other experiments. -->
+    <aside class="drawer" id="drawer" aria-label="Menu" inert>
+      <section class="view" id="home-view">
+        <button class="back" id="up" type="button">‹ Back</button>
+        <div id="controls"></div>
+      </section>
+      <nav class="view" id="nav-view" aria-label="Lab" hidden></nav>
+    </aside>
+
+    <p id="toast" hidden></p>
+    <p id="warning">Photosensitivity warning: the strobe (Shift S) flashes rapidly.</p>
+    <p id="hint">
+      Space · Go &nbsp; A&#8288;–&#8288;’ · Play &nbsp; Z X · Octave &nbsp; ⇪ · Arp &nbsp; Tab · Hold &nbsp; , . · Sound
+      <br />With Shift: R · Reverse &nbsp; S · Strobe &nbsp; H · Light &nbsp; L · Lightning &nbsp; W · Wires &nbsp; A · Sway
+      &nbsp; K · Kick &nbsp; F · Full screen &nbsp; M · MIDI map <br />1 2 3 · Shape &nbsp; 4&#8288;–&#8288;9 · Colour &nbsp; ← → ·
+      Turn &nbsp; ↑ ↓ · Thickness &nbsp; Drag · Steer &nbsp; 0 · Reset
+    </p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
