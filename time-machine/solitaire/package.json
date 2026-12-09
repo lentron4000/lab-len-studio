@@ -7,8 +7,7 @@
   "homepage": "https://len.studio",
   "private": true,
   "lab": {
-    "title": "Solitaire",
-    "summary": "As when you win at Solitaire: cards of you bounce off the piles, leaving trails of themselves.",
+    "title": "Face Card",
     "hidden": true
   },
   "type": "module",

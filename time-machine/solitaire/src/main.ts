@@ -1,7 +1,9 @@
 // Time Machine — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
 // SPDX-License-Identifier: MIT.
+import '../../../shared/fonts.css';
+import '../../../shared/controls.css';
 import '../../../shared/lab-nav.css';
-import { loadManifest, locate, renderLevel, type Level } from '../../../shared/lab-nav';
+import { attachDrawers } from '../../../shared/lab-nav';
 import { ovalOf, toScreen, toVideo, fits, type Box, type Shown } from './booth';
 import { createFaceFinder, type FaceFinder } from './face';
 import { cover } from './fit';
@@ -17,11 +19,7 @@ const HERE = 'time-machine/solitaire';
 
 const display = byId<HTMLCanvasElement>('view');
 const video = byId<HTMLVideoElement>('video');
-const menu = byId<HTMLButtonElement>('menu');
-const drawer = byId<HTMLElement>('drawer');
 const camerasList = byId<HTMLUListElement>('cameras');
-const camerasView = byId<HTMLElement>('cameras-view');
-const navView = byId<HTMLElement>('nav-view');
 const startButton = byId<HTMLButtonElement>('start-camera');
 const startNote = byId<HTMLParagraphElement>('start-note');
 const notice = byId<HTMLParagraphElement>('notice');
@@ -196,7 +194,7 @@ resize();
 // ---- The camera.
 
 let stream: MediaStream | null = null;
-/** The camera in use (its device id), to mark it in the drawer. */
+/** The camera in use (its device id), to mark it in the panel. */
 let cameraId: string | null = null;
 
 /** The camera last chosen, remembered for next time (in this browser only). */
@@ -216,9 +214,17 @@ function choose(id: string): void {
   }
 }
 
+/** The camera's light, top right: green while it's on, red while it's off. */
+function showCameraOn(on: boolean): void {
+  const dot = document.getElementById('camera-dot');
+  dot?.toggleAttribute('data-on', on);
+  if (dot) dot.title = on ? 'Camera on' : 'Camera off';
+}
+
 function stopCamera(): void {
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
+  showCameraOn(false);
 }
 
 /** Why the camera couldn't be had, in words. */
@@ -259,6 +265,7 @@ async function startCamera(id: string | null = chosen()): Promise<void> {
       },
     });
     stream = next;
+    showCameraOn(true);
     video.srcObject = next;
     await video.play();
     const track = next.getVideoTracks()[0];
@@ -267,6 +274,7 @@ async function startCamera(id: string | null = chosen()): Promise<void> {
     // A camera facing away isn't a mirror.
     mirror = settings.facingMode !== 'environment';
     track.addEventListener('ended', () => {
+      if (stream === next) showCameraOn(false);
       if (stream === next) showStart('The camera stopped.');
     });
     // From the start screen (not a switch of camera): the booth.
@@ -303,7 +311,7 @@ async function cameras(): Promise<MediaDeviceInfo[]> {
 }
 
 /**
- * The cameras, in the drawer: the one on marked; choosing another switches to it. (Before starting, where
+ * The cameras, in the panel: the one on marked; choosing another switches to it. (Before starting, where
  * the browser already names them, choosing one starts it.)
  */
 async function listCameras(): Promise<void> {
@@ -343,57 +351,15 @@ void listCameras();
 // Off when the page is left, so the camera's light goes out.
 window.addEventListener('pagehide', stopCamera);
 
-// ---- The drawer: the cameras, and a level up, the lab.
-
-function setDrawer(open: boolean): void {
-  document.body.classList.toggle('drawer-open', open);
-  menu.setAttribute('aria-expanded', String(open));
-  drawer.inert = !open;
-}
-menu.addEventListener('click', () => setDrawer(!document.body.classList.contains('drawer-open')));
-
-function showCameras(): void {
-  navView.hidden = true;
-  camerasView.hidden = false;
-}
-async function showLevel(level: Level): Promise<void> {
-  const m = await loadManifest();
-  camerasView.hidden = true;
-  navView.hidden = false;
-  if (!m) {
-    navView.replaceChildren();
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'back';
-    back.textContent = '‹ Camera';
-    back.addEventListener('click', showCameras);
-    const p = document.createElement('p');
-    p.className = 'note';
-    p.textContent = 'The lab’s list couldn’t be loaded.';
-    navView.append(back, p);
-    return;
-  }
-  renderLevel(navView, m, level, { here: HERE, home: showCameras, go: (l) => void showLevel(l) });
-  navView.querySelector<HTMLElement>('.back, .nav a, .nav button')?.focus({ preventScroll: true });
-}
-// Back one level: to this experiment's group (named once the lab's list is in; the lab, if it isn't).
-const up = byId<HTMLButtonElement>('up');
-const groupHere = async (): Promise<{ name: string; group: number } | null> => {
-  const m = await loadManifest();
-  const at = m && locate(m, HERE);
-  return m && at ? { name: m.groups[at.group].name, group: at.group } : null;
-};
-void groupHere().then((g) => {
-  if (g) up.textContent = `‹ Back to ${g.name}`;
-});
-up.addEventListener('click', () => {
-  void groupHere().then((g) => showLevel(g ? { at: 'group', group: g.group } : { at: 'lab' }));
-});
+// ---- The drawers: the lab's projects (the burger), and the cameras (the panel, top right).
+const drawers = attachDrawers({ here: HERE });
+/** The cameras' panel opened, or whichever drawer's open closed. */
+const setDrawer = (open: boolean): void => (open ? drawers.panel(true) : drawers.close());
 
 // A tap (or Space): the drawer closed if it's open; otherwise, in the booth, the count started (whether
 // there's a face or not); on the table, back to the booth for a new photo.
 function act(): void {
-  if (document.body.classList.contains('drawer-open')) return setDrawer(false);
+  if (drawers.open) return drawers.close();
   if (!stream) return;
   if (stage.at === 'booth') startCount();
   else if (stage.at === 'playing') toBooth();

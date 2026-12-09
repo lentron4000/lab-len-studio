@@ -16,18 +16,25 @@ body {
   margin: 0;
 }
 body {
-  background: #0b0b0c;
+  background: var(--paper);
   overflow: hidden;
   font: 500 12px/1 var(--sans);
   color: var(--ink);
 }
 :root {
-  --ink: #f2f2f0;
-  --muted: #8e9096;
-  --panel: rgba(11, 11, 12, 0.82);
-  --line: #2a2b2e;
-  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* The interface, light or dark with the lab's toggle (the art, the picture, stays as it is). */
+  --ink: light-dark(#111214, #f2f2f0);
+  --muted: light-dark(#5f636b, #8e9096);
+  --panel: light-dark(rgba(244, 244, 242, 0.82), rgba(11, 11, 12, 0.82));
+  --line: light-dark(#d6d6d0, #2a2b2e);
+  /* The page behind the picture, and the ink on a lit button. */
+  --paper: light-dark(#f4f4f2, #0b0b0c);
+  /* The dock's pills, and the shade behind the top bar. */
+  --chip: light-dark(rgba(244, 244, 242, 0.8), rgba(11, 11, 12, 0.78));
+  --shade: light-dark(rgba(244, 244, 242, 0.6), rgba(0, 0, 0, 0.5));
+  --mono: 'TWKEverettMono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: 'Work Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* (Dark, unless the lab's toggle picks light: shared/theme.ts.) */
   color-scheme: dark;
 }
 #view {
@@ -71,12 +78,14 @@ body {
   pointer-events: none;
 }
 .start button {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   padding: 12px 22px;
   border: 1px solid var(--ink);
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   background: var(--ink);
-  color: #0b0b0c;
-  font: 500 13px var(--sans);
+  color: var(--paper);
   cursor: pointer;
 }
 .start button:disabled {
@@ -84,10 +93,12 @@ body {
   cursor: default;
 }
 .start p {
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   max-width: 34ch;
   margin: 0;
   color: var(--muted);
-  font: 400 13px/1.5 var(--sans);
 }
 
 /* Idle (no pointer movement for a few seconds): the cursor fades away. */
@@ -113,7 +124,7 @@ body {
   font-family: var(--mono);
   font-size: 12px;
   letter-spacing: 0.02em;
-  background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0));
+  background: linear-gradient(var(--shade), transparent);
   pointer-events: none;
 }
 .top h1 {
@@ -121,12 +132,12 @@ body {
   font-size: 12px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.3px;
 }
 .brand {
   display: block;
   height: 15px;
-  color: #ffffff;
+  color: var(--ink);
   pointer-events: auto;
   line-height: 0;
 }
@@ -183,13 +194,15 @@ body {
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5);
 }
 .booth-hint {
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   position: absolute;
   left: 16px;
   right: 16px;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 32px);
   margin: 0;
   text-align: center;
-  font: 400 15px/1.4 var(--sans);
   color: var(--ink);
 }
 .booth-hint .tap,
@@ -217,6 +230,9 @@ body {
 
 /* ---- A passing message (mirrored or not). */
 .notice {
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   position: fixed;
   z-index: 3;
   left: 50%;
@@ -224,9 +240,8 @@ body {
   transform: translateX(-50%);
   margin: 0;
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: var(--container-radius);
   background: var(--panel);
-  font-size: 12px;
   opacity: 0;
   transition: opacity 0.3s ease;
   pointer-events: none;
@@ -246,4 +261,12 @@ body {
   .top h1 {
     white-space: nowrap;
   }
+}
+/* The shortcuts (bottom left): they fade with the rest when the pointer rests, unless they're open. */
+.shortcuts {
+  transition: opacity 0.4s ease;
+}
+.idle .shortcuts:not(:has([aria-expanded='true'])) {
+  opacity: 0;
+  pointer-events: none;
 }
