@@ -17,7 +17,7 @@ export interface Transition {
   fade: number;
 }
 
-/** The one in use (Space). Colours come in as they are: nothing is tinted or pushed on the way. */
+/** The one in use (N, or the beat). Colours come in as they are: nothing is tinted or pushed on the way. */
 export const TRANSITIONS: readonly Transition[] = [
   { kind: 'colour', name: 'Colour groups', seconds: 2.4, fade: 0.22 },
 ];

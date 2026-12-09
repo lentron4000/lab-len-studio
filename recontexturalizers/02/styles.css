@@ -1,0 +1,308 @@
+/*!
+ * Recontexturalizers — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
+ * MIT License.
+ */
+
+/* The camera's picture covers the screen (drawn on the canvas; see src/render.ts), fading in once live. */
+/* No focus outlines, on anything, in any state. */
+*,
+*:focus,
+*:focus-visible {
+  outline: none;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--paper);
+  overflow: hidden;
+  font: 500 12px/1 var(--sans);
+  color: var(--ink);
+}
+:root {
+  /* The interface, light or dark with the lab's toggle (the art, the picture, stays as it is). */
+  --ink: light-dark(#111214, #f2f2f0);
+  --muted: light-dark(#5f636b, #8e9096);
+  --panel: light-dark(rgba(244, 244, 242, 0.82), rgba(11, 11, 12, 0.82));
+  --line: light-dark(#d6d6d0, #2a2b2e);
+  /* The page behind the picture, and the ink on a lit button. */
+  --paper: light-dark(#f4f4f2, #0b0b0c);
+  /* The dock's pills, and the shade behind the top bar. */
+  --chip: light-dark(rgba(244, 244, 242, 0.8), rgba(11, 11, 12, 0.78));
+  --shade: light-dark(rgba(244, 244, 242, 0.6), rgba(0, 0, 0, 0.5));
+  --mono: 'TWKEverettMono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: 'Work Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* (Dark, unless the lab's toggle picks light: shared/theme.ts.) */
+  color-scheme: dark;
+}
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.live #view {
+  opacity: 1;
+}
+/* (Drawn from, never shown: kept in the page, not hidden, so every browser keeps it playing.) */
+.source {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- Before the camera's on: a button in the middle, and a line under it. */
+.start {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  text-align: center;
+  transition: opacity 0.4s ease;
+}
+.live .start {
+  opacity: 0;
+  pointer-events: none;
+}
+.start button {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 12px 22px;
+  border: 1px solid var(--ink);
+  border-radius: var(--control-radius);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+.start button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.start p {
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
+  max-width: 34ch;
+  margin: 0;
+  color: var(--muted);
+}
+
+/* ---- The dock: the controls, bottom centre, wrapping to fit a narrow screen. */
+.dock {
+  position: fixed;
+  z-index: 2;
+  left: 16px;
+  right: 16px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+/* (Only once there's a picture to change.) */
+body:not(.live) .dock {
+  opacity: 0;
+}
+body.live .dock > * {
+  pointer-events: auto;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--chip);
+  border-radius: var(--container-radius);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  white-space: nowrap;
+}
+.controls label {
+  font: var(--name-font);
+  text-transform: uppercase;
+  letter-spacing: var(--name-spacing);
+}
+.controls input {
+  width: min(260px, 40vw);
+  accent-color: var(--ink);
+}
+/* (The slider, off in a mode of a fixed size.) */
+.controls input:disabled,
+.controls input:disabled ~ output,
+.controls:has(input:disabled) label {
+  opacity: 0.35;
+}
+.controls output {
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  min-width: 56px;
+}
+/* Lo-fi TV's colours: a button after the slider. */
+.controls .palette {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
+  min-width: 64px;
+  padding: var(--control-pad);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.controls .palette:hover {
+  border-color: var(--ink);
+}
+/* In the camera's panel, under the cameras: the camera off. */
+.camera-off {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
+  margin-top: 12px;
+  padding: var(--control-pad);
+  border: 1px solid color-mix(in srgb, var(--drawer-ink) 25%, transparent);
+  border-radius: var(--control-radius);
+  background: none;
+  color: var(--drawer-ink);
+  cursor: pointer;
+}
+.camera-off:hover {
+  border-color: color-mix(in srgb, var(--drawer-ink) 60%, transparent);
+}
+.camera-off[hidden] {
+  display: none;
+}
+/* Idle (no pointer movement for a few seconds): the controls and cursor fade away. */
+.controls {
+  transition: opacity 0.4s ease;
+}
+.idle .controls {
+  opacity: 0;
+  pointer-events: none;
+}
+.idle.live,
+.idle.live #view {
+  cursor: none;
+}
+
+/* ---- Top bar (as 01's): burger and name left, Len Studio centred, over a soft shade. (The burger and
+   drawer: shared/lab-nav.css.) */
+.top {
+  position: fixed;
+  /* (Over the lab's drawer, so the burger stays in reach to close it.) */
+  z-index: 6;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 28px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px 24px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  background: linear-gradient(var(--shade), transparent);
+  pointer-events: none;
+}
+.top h1 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.brand {
+  display: block;
+  height: 15px;
+  color: var(--ink);
+  pointer-events: auto;
+  line-height: 0;
+}
+.brand svg {
+  height: 100%;
+  width: auto;
+  display: block;
+}
+.brand svg [fill]:not([fill='none']) {
+  fill: currentColor;
+}
+/* The cameras: the lab's list, without chevrons (choosing one stays here). */
+#cameras:empty {
+  display: none;
+}
+#cameras button::after {
+  content: none;
+}
+#cameras {
+  margin-bottom: 20px;
+}
+
+/* ---- A passing message (a camera that couldn't be switched to). */
+.notice {
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 56px);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: var(--container-radius);
+  background: var(--panel);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.notice.shown {
+  opacity: 1;
+}
+
+/* ---- Phones and touch screens: no keys to press, little room. */
+@media (max-width: 700px) {
+  /* The burger and the name left, Len Studio centred. */
+  .top h1 {
+    white-space: nowrap;
+  }
+  .controls {
+    border-radius: var(--container-radius);
+    gap: 10px 12px;
+    padding: 10px 14px;
+  }
+  .controls input[type='range'] {
+    flex: 1 1 140px;
+    width: auto;
+  }
+}
+/* The shortcuts (bottom left): they fade with the rest when the pointer rests, unless they're open. */
+.shortcuts {
+  transition: opacity 0.4s ease;
+}
+.idle .shortcuts:not(:has([aria-expanded='true'])) {
+  opacity: 0;
+  pointer-events: none;
+}

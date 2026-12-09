@@ -7,8 +7,8 @@
   "homepage": "https://len.studio",
   "private": true,
   "lab": {
-    "title": "Recontexturalizer 01",
-    "summary": "A tufted textile, or any photo you drop in, quilted into new patterns: Space for another."
+    "title": "RT01",
+    "summary": "Photo based pattern and texture visualizer."
   },
   "type": "module",
   "scripts": {

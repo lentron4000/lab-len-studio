@@ -16,18 +16,25 @@ body {
   margin: 0;
 }
 body {
-  background: #0b0b0c;
+  background: var(--paper);
   overflow: hidden;
   font: 500 12px/1 var(--sans);
   color: var(--ink);
 }
 :root {
-  --ink: #f2f2f0;
-  --muted: #8e9096;
-  --panel: rgba(11, 11, 12, 0.82);
-  --line: #2a2b2e;
-  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* The interface, light or dark with the lab's toggle (the art, the picture, stays as it is). */
+  --ink: light-dark(#111214, #f2f2f0);
+  --muted: light-dark(#5f636b, #8e9096);
+  --panel: light-dark(rgba(244, 244, 242, 0.82), rgba(11, 11, 12, 0.82));
+  --line: light-dark(#d6d6d0, #2a2b2e);
+  /* The page behind the picture, and the ink on a lit button. */
+  --paper: light-dark(#f4f4f2, #0b0b0c);
+  /* The dock's pills, and the shade behind the top bar. */
+  --chip: light-dark(rgba(244, 244, 242, 0.8), rgba(11, 11, 12, 0.78));
+  --shade: light-dark(rgba(244, 244, 242, 0.6), rgba(0, 0, 0, 0.5));
+  --mono: 'TWKEverettMono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: 'Work Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* (Dark, unless the lab's toggle picks light: shared/theme.ts.) */
   color-scheme: dark;
 }
 #view {
@@ -71,12 +78,14 @@ body {
   pointer-events: none;
 }
 .start button {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   padding: 12px 22px;
   border: 1px solid var(--ink);
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   background: var(--ink);
-  color: #0b0b0c;
-  font: 500 13px var(--sans);
+  color: var(--paper);
   cursor: pointer;
 }
 .start button:disabled {
@@ -84,10 +93,12 @@ body {
   cursor: default;
 }
 .start p {
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   max-width: 34ch;
   margin: 0;
   color: var(--muted);
-  font: 400 13px/1.5 var(--sans);
 }
 
 /* ---- The dock: the controls, bottom centre, wrapping to fit a narrow screen. */
@@ -119,15 +130,20 @@ body.live .dock > * {
   align-items: center;
   gap: 12px;
   padding: 8px 14px;
-  background: rgba(11, 11, 12, 0.78);
-  border-radius: 999px;
+  background: var(--chip);
+  border-radius: var(--container-radius);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   white-space: nowrap;
 }
+.controls label {
+  font: var(--name-font);
+  text-transform: uppercase;
+  letter-spacing: var(--name-spacing);
+}
 .controls input {
   width: min(260px, 40vw);
-  accent-color: #f2f2f0;
+  accent-color: var(--ink);
 }
 /* (The slider, off in a mode of a fixed size.) */
 .controls input:disabled,
@@ -136,8 +152,11 @@ body.live .dock > * {
   opacity: 0.35;
 }
 .controls output {
-  min-width: 56px;
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
+  min-width: 56px;
 }
 /* ---- The modes (as 01's effects): a row of chips over the controls, the one on filled. */
 .modes {
@@ -147,32 +166,34 @@ body.live .dock > * {
   gap: 6px;
   max-width: 100%;
   padding: 6px;
-  border-radius: 999px;
-  background: rgba(11, 11, 12, 0.78);
+  border-radius: var(--container-radius);
+  background: var(--chip);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   transition: opacity 0.4s ease;
 }
 .modes button {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   display: grid;
   place-items: center;
   min-width: 34px;
   height: 28px;
-  padding: 5px 11px;
+  padding: var(--control-pad);
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: none;
-  color: var(--muted);
-  font: 500 12px/1.2 var(--sans);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  color: var(--ink);
   cursor: pointer;
 }
 .modes button:hover {
-  color: var(--ink);
+  border-color: var(--ink);
 }
 .modes button[aria-pressed='true'] {
   background: var(--ink);
   border-color: var(--ink);
-  color: #0b0b0c;
+  color: var(--paper);
 }
 .modes svg {
   display: block;
@@ -182,7 +203,7 @@ body.live .dock > * {
   font-size: 14px;
   line-height: 1;
 }
-/* (The Matrix chip: one glyph of its code, mirrored, in its green; darker on the light pill when on.) */
+/* (The Matrix chip: one glyph of its code, mirrored, in its green; darker on a light pill, brighter on a dark one.) */
 .modes .code {
   display: block;
   transform: scaleX(-1);
@@ -191,10 +212,10 @@ body.live .dock > * {
     'MS Gothic',
     'Noto Sans JP',
     monospace;
-  color: #20e35d;
+  color: light-dark(#0b8a34, #20e35d);
 }
 .modes button[aria-pressed='true'] .code {
-  color: #0b8a34;
+  color: light-dark(#20e35d, #0b8a34);
 }
 /* (The emoji chip, dimmed while off.) */
 .modes button[data-mode='emoji'][aria-pressed='false'] {
@@ -202,6 +223,37 @@ body.live .dock > * {
 }
 .modes button[data-mode='emoji'][aria-pressed='false']:hover {
   opacity: 1;
+}
+/* The modes row. */
+.dock .rows {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  pointer-events: none;
+}
+.dock .rows > * {
+  pointer-events: auto;
+}
+/* In the camera's panel, under the cameras: the camera off. */
+.camera-off {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
+  margin-top: 12px;
+  padding: var(--control-pad);
+  border: 1px solid color-mix(in srgb, var(--drawer-ink) 25%, transparent);
+  border-radius: var(--control-radius);
+  background: none;
+  color: var(--drawer-ink);
+  cursor: pointer;
+}
+.camera-off:hover {
+  border-color: color-mix(in srgb, var(--drawer-ink) 60%, transparent);
+}
+.camera-off[hidden] {
+  display: none;
 }
 .idle .modes {
   opacity: 0;
@@ -238,7 +290,7 @@ body.live .dock > * {
   font-family: var(--mono);
   font-size: 12px;
   letter-spacing: 0.02em;
-  background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0));
+  background: linear-gradient(var(--shade), transparent);
   pointer-events: none;
 }
 .top h1 {
@@ -246,12 +298,12 @@ body.live .dock > * {
   font-size: 12px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.3px;
 }
 .brand {
   display: block;
   height: 15px;
-  color: #ffffff;
+  color: var(--ink);
   pointer-events: auto;
   line-height: 0;
 }
@@ -276,6 +328,9 @@ body.live .dock > * {
 
 /* ---- A passing message (a camera that couldn't be switched to). */
 .notice {
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   position: fixed;
   z-index: 3;
   left: 50%;
@@ -283,9 +338,8 @@ body.live .dock > * {
   transform: translateX(-50%);
   margin: 0;
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: var(--container-radius);
   background: var(--panel);
-  font-size: 12px;
   opacity: 0;
   transition: opacity 0.3s ease;
   pointer-events: none;
@@ -297,18 +351,15 @@ body.live .dock > * {
 
 /* ---- Phones and touch screens: no keys to press, little room. */
 @media (max-width: 700px) {
-  /* The burger and the number left, Len Studio centred (the series' name, there's no room for). */
+  /* The burger and the name left, Len Studio centred. */
   .top h1 {
     white-space: nowrap;
   }
-  .top .series {
-    display: none;
-  }
   .modes {
-    border-radius: 16px;
+    border-radius: var(--container-radius);
   }
   .controls {
-    border-radius: 16px;
+    border-radius: var(--container-radius);
     gap: 10px 12px;
     padding: 10px 14px;
   }
@@ -316,4 +367,12 @@ body.live .dock > * {
     flex: 1 1 140px;
     width: auto;
   }
+}
+/* The shortcuts (bottom left): they fade with the rest when the pointer rests, unless they're open. */
+.shortcuts {
+  transition: opacity 0.4s ease;
+}
+.idle .shortcuts:not(:has([aria-expanded='true'])) {
+  opacity: 0;
+  pointer-events: none;
 }

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>RT02</title>
+    <meta
+      name="description"
+      content="A live camera on a broken TV. By Lenny Ford (len.studio)."
+    />
+    <meta name="author" content="Lenny Ford, Len Studio" />
+    <!-- Light or dark as last picked in the lab's drawer (shared/theme.ts), before the first paint. -->
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        if (t === 'light' || t === 'dark') document.documentElement.style.colorScheme = t;
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;500&display=swap"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <canvas id="view" role="img" aria-label="Your camera’s picture, live, on a broken TV."></canvas>
+    <!-- The camera's video: never shown itself, only drawn from. -->
+    <video id="video" class="source" muted playsinline aria-hidden="true"></video>
+
+    <header class="top">
+      <div class="title">
+        <button
+          class="burger"
+          id="menu"
+          type="button"
+          aria-controls="drawer"
+          aria-expanded="false"
+          aria-label="Projects"
+        >
+          <span></span><span></span>
+        </button>
+        <h1>RT02</h1>
+      </div>
+      <a
+        class="brand"
+        id="brand"
+        href="https://len.studio"
+        target="_blank"
+        rel="noopener"
+        aria-label="Len Lab"
+        ><svg
+          viewBox="0 0 485 75"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            fill="currentColor"
+            d="M2.55211 0H21.2676C22.969 0 23.8197 0.595238 23.8197 1.78571V15.4762V36.6071V57.7381C23.8197 58.9286 24.6704 59.5238 26.3719 59.5238H102.052C103.753 59.5238 104.604 58.9286 104.604 57.7381V47.0238C104.604 45.8333 105.455 45.2381 107.156 45.2381H147.139C148.841 45.2381 149.691 45.8333 149.691 47.0238V56.5238C149.691 58.1807 148.348 59.5238 146.691 59.5238H107.156C105.88 59.5238 104.604 60.119 104.604 61.3095L104.269 72.0932C104.219 73.713 102.891 75 101.27 75H26.8197C25.1629 75 23.8197 73.6569 23.8197 72V61.3095C23.8197 59.5238 23.3944 59.5238 21.2676 59.5238H3C1.34314 59.5238 0 58.1807 0 56.5238V37.3512V15.1786V1.78571C0 0.595238 0.850705 0 2.55211 0Z"
+          />
+          <path
+            fill="currentColor"
+            d="M190.591 0H290.974C292.675 0 293.526 0.595238 293.526 1.78571V13.6905C293.526 14.881 294.377 15.4762 296.078 15.4762H314.793C316.495 15.4762 317.346 16.0714 317.346 17.2619V27.9762C317.346 29.1667 316.495 29.7619 314.793 29.7619H296.078C294.377 29.7619 293.526 30.3571 293.526 31.5476V43.4524C293.526 44.6429 294.377 45.2381 296.078 45.2381H314.793C316.495 45.2381 317.346 45.8333 317.346 47.0238V73.2143C317.346 74.4048 316.495 75 314.793 75H296.078C294.377 75 293.526 74.4048 293.526 73.2143V47.0238C293.526 45.8333 292.675 45.2381 290.974 45.2381H190.591C188.889 45.2381 188.038 45.8333 188.038 47.0238V73.2143C188.038 74.4048 187.188 75 185.486 75H166.771C165.069 75 164.219 74.4048 164.219 73.2143V47.0238C164.219 45.8333 165.069 45.2381 166.771 45.2381H185.486C187.188 45.2381 188.038 44.6429 188.038 43.4524V31.5476C188.038 30.3571 187.188 29.7619 185.486 29.7619H166.771C165.069 29.7619 164.219 29.1667 164.219 27.9762V17.2619C164.219 16.0714 165.069 15.4762 166.771 15.4762H185.486C187.188 15.4762 188.038 14.881 188.038 13.6905V1.78571C188.038 0.595238 188.889 0 190.591 0ZM190.591 15.4762C188.889 15.4762 188.038 16.0714 188.038 17.2619V27.9762C188.038 29.1667 188.889 29.7619 190.591 29.7619H290.974C292.675 29.7619 293.526 29.1667 293.526 27.9762V17.2619C293.526 16.0714 292.675 15.4762 290.974 15.4762H190.591Z"
+            fill-rule="evenodd"
+            clip-rule="evenodd"
+          />
+          <path
+            fill="currentColor"
+            d="M334.425 0H458.628C460.33 0 461.18 0.595238 461.18 1.78571V13.6905C461.18 14.881 462.031 15.4762 463.732 15.4762H482.448C484.149 15.4762 485 16.0714 485 17.2619V27.9762C485 29.1667 484.149 29.7619 482.448 29.7619H463.732C462.031 29.7619 461.18 30.3571 461.18 31.5476V43.4524C461.18 44.6429 462.031 45.2381 463.732 45.2381H482.448C484.149 45.2381 485 45.8333 485 47.0238V57.7381C485 58.9286 484.149 59.5238 482.448 59.5238H463.732C462.031 59.5238 461.18 60.119 461.18 61.3095V73.2143C461.18 74.4048 460.33 75 458.628 75H334.425C332.724 75 331.873 74.4048 331.873 73.2143V1.78571C331.873 0.595238 332.724 0 334.425 0ZM358.245 15.4762C356.544 15.4762 355.693 16.0714 355.693 17.2619V27.9762C355.693 29.1667 356.544 29.7619 358.245 29.7619H458.628C460.33 29.7619 461.18 29.1667 461.18 27.9762V17.2619C461.18 16.0714 460.33 15.4762 458.628 15.4762H358.245ZM358.245 45.2381C356.544 45.2381 355.693 45.8333 355.693 47.0238V57.7381C355.693 58.9286 356.544 59.5238 358.245 59.5238H458.628C460.33 59.5238 461.18 58.9286 461.18 57.7381V47.0238C461.18 45.8333 460.33 45.2381 458.628 45.2381H358.245Z"
+            fill-rule="evenodd"
+            clip-rule="evenodd"
+          /></svg
+      ></a>
+      <!-- Top right: connecting (the camera): its light, opening the cameras in the panel on the right. -->
+      <div class="tools">
+        <button class="conn" id="panel-toggle" type="button" aria-controls="panel" aria-expanded="false">
+          <i id="camera-dot" title="Camera off"></i>camera
+        </button>
+      </div>
+    </header>
+
+    <!-- The lab's drawer, from the left: every project. -->
+    <aside class="drawer" id="drawer" aria-label="Projects" inert>
+      <nav class="view" id="nav-view" aria-label="Projects"></nav>
+    </aside>
+    <!-- This experiment's own panel, from the right: the cameras to choose from. -->
+    <aside class="drawer panel" id="panel" aria-label="Camera" inert>
+      <section class="view" id="cameras-view">
+        <h2>Camera</h2>
+        <ul class="nav" id="cameras"></ul>
+        <button class="camera-off" id="camera-off" type="button" hidden>Turn off camera</button>
+        <p class="note">The camera’s picture stays on this device: nothing is recorded, sent or saved.</p>
+      </section>
+    </aside>
+
+    <!-- Before the camera's on: asking for it (the browser asks too), or why it couldn't be had. -->
+    <div class="start" id="start">
+      <button type="button" id="start-camera">Start camera</button>
+      <p id="start-note">The camera’s picture stays on this device: nothing is recorded, sent or saved.</p>
+    </div>
+
+    <p class="notice" id="notice" role="status" aria-live="polite"></p>
+
+    <!-- The dock, bottom centre: how worn, and its colours. -->
+    <div class="dock">
+      <div class="controls">
+        <label for="wear">Wear</label>
+        <input id="wear" type="range" min="0" max="100" step="1" value="35" />
+        <output id="wear-out" for="wear">35%</output>
+        <button class="palette" id="palette" type="button" title="Colours (C)">Camera</button>
+      </div>
+    </div>
+    <!-- Bottom left: the shortcuts, in a menu (shared/lab-nav: its button, or ?, opens it). -->
+    <div class="shortcuts keys-only">
+      <ul class="shortcuts-menu" id="shortcuts" aria-label="Shortcuts" hidden>
+        <li><span>Wear</span><kbd>↑ ↓</kbd></li>
+        <li><span>Colours</span><kbd>C</kbd></li>
+        <li><span>Mirror</span><kbd>M</kbd></li>
+        <li><span>Full screen</span><kbd>F</kbd></li>
+        <li><span>Close the menu</span><kbd>Esc</kbd></li>
+      </ul>
+      <button
+        class="shortcuts-toggle"
+        id="shortcuts-toggle"
+        type="button"
+        aria-controls="shortcuts"
+        aria-expanded="false"
+      >
+        Shortcuts
+      </button>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

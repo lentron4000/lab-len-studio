@@ -1,7 +1,9 @@
 // Recontexturalizers — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
 // SPDX-License-Identifier: MIT.
+import '../../../shared/fonts.css';
+import '../../../shared/controls.css';
 import '../../../shared/lab-nav.css';
-import { loadManifest, locate, renderLevel, type Level } from '../../../shared/lab-nav';
+import { attachDrawers } from '../../../shared/lab-nav';
 import { createRenderer, type Look, type View } from './render';
 
 /**
@@ -9,17 +11,13 @@ import { createRenderer, type Look, type View } from './render';
  * or, the easter egg (E), in emoji. It's drawn on the GPU every frame the camera gives (see render).
  * Nothing leaves the page: the video is only drawn, never recorded or sent.
  */
-const HERE = 'recontexturalizers/02';
+const HERE = 'recontexturalizers/03';
 
 const display = byId<HTMLCanvasElement>('view');
 const video = byId<HTMLVideoElement>('video');
 const slider = byId<HTMLInputElement>('resolution');
 const readout = byId<HTMLOutputElement>('resolution-out');
-const menu = byId<HTMLButtonElement>('menu');
-const drawer = byId<HTMLElement>('drawer');
 const camerasList = byId<HTMLUListElement>('cameras');
-const camerasView = byId<HTMLElement>('cameras-view');
-const navView = byId<HTMLElement>('nav-view');
 const startButton = byId<HTMLButtonElement>('start-camera');
 const startNote = byId<HTMLParagraphElement>('start-note');
 const notice = byId<HTMLParagraphElement>('notice');
@@ -56,15 +54,50 @@ const MODES: readonly { id: ModeId; name: string; title: string; face: string }[
     face: '<span class="code" aria-hidden="true">ﾘ</span>',
   },
   {
-    id: 'ghost',
-    name: 'Ghost',
-    title: 'Ghost: black, but where you move: there, you show through, in vapour',
-    // A ghost.
+    id: 'heat',
+    name: 'Heat map',
+    title: 'Heat map: you, as a thermal camera sees you (the slider: its sensor)',
+    // A hot spot, white at its heart, through orange and red to violet.
     face:
-      '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" fill="currentColor" fill-rule="evenodd">' +
-      '<path d="M7 1C4.2 1 2.2 3.1 2.2 6v7l1.6-1.2L5.4 13 7 11.8 8.6 13l1.6-1.2 1.6 1.2V6C11.8 3.1 9.8 1 7 1Z' +
-      'M5.3 5a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM8.7 5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"/></svg>',
+      '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">' +
+      '<defs><radialGradient id="heat-face"><stop offset="0" stop-color="#fffbe0"/>' +
+      '<stop offset=".3" stop-color="#ffad00"/><stop offset=".6" stop-color="#f0381a"/>' +
+      '<stop offset="1" stop-color="#4a0a8a"/></radialGradient></defs>' +
+      '<circle cx="6" cy="6" r="6" fill="url(#heat-face)"/></svg>',
   },
+  {
+    id: 'shatter',
+    name: 'Shatter',
+    title: 'Shatter: you, in the pieces of a broken mirror on the ground',
+    // A pane, cracked from a point.
+    face:
+      '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round">' +
+      '<rect x="1" y="1" width="12" height="12" rx="1"/>' +
+      '<path d="M6 5.5 1 3M6 5.5 4.5 1M6 5.5 10 1M6 5.5 13 7M6 5.5 9 13M6 5.5 2 13M3.5 4.3 4.2 8.6 8 9.4 9.6 3.6Z"/></svg>',
+  },
+  {
+    id: 'mondrian',
+    name: 'Mondrian',
+    title: 'Mondrian: you, over and over, in a grid of rectangles, cropped to fit and turned',
+    // A little Mondrian: red, yellow, blue and white between black lines.
+    face:
+      '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">' +
+      '<rect width="14" height="14" fill="#111"/>' +
+      '<rect x="1" y="1" width="7" height="7" fill="#e8231f"/><rect x="9" y="1" width="4" height="4" fill="#f4f1ea"/>' +
+      '<rect x="9" y="6" width="4" height="2" fill="#f5c400"/><rect x="1" y="9" width="3" height="4" fill="#f4f1ea"/>' +
+      '<rect x="5" y="9" width="8" height="4" fill="#1f4fb4"/></svg>',
+  },
+  // (Ghost, hidden for now: put it back here to bring it back.)
+  // {
+  //   id: 'ghost',
+  //   name: 'Ghost',
+  //   title: 'Ghost: black, but where you move: there, you show through, in vapour',
+  //   // A ghost.
+  //   face:
+  //     '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" fill="currentColor" fill-rule="evenodd">' +
+  //     '<path d="M7 1C4.2 1 2.2 3.1 2.2 6v7l1.6-1.2L5.4 13 7 11.8 8.6 13l1.6-1.2 1.6 1.2V6C11.8 3.1 9.8 1 7 1Z' +
+  //     'M5.3 5a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM8.7 5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"/></svg>',
+  // },
   // (Particles, a cloud of you over the vapour, is in the renderer too: list it here to bring it back.)
 ];
 /** The smallest tiles each mode draws (CSS px): glyphs below this can't be read. At Original, they're this size. */
@@ -74,12 +107,17 @@ const MIN_TILE: Record<ModeId, number> = {
   matrix: 10,
   particles: 4,
   ghost: 4,
+  heat: 4,
+  shatter: 1,
+  mondrian: 1,
 };
 /** Modes whose tiles are always this size (CSS px): the slider's off in them. */
-const FIXED_TILE: Partial<Record<ModeId, number>> = { ghost: 2 };
+const FIXED_TILE: Partial<Record<ModeId, number>> = { ghost: 2, shatter: 2, mondrian: 2 };
 /** Modes that move by themselves, drawn every frame (not only when the camera has a new one). */
-const ANIMATED: ReadonlySet<ModeId> = new Set(['matrix', 'particles', 'ghost']);
+const ANIMATED: ReadonlySet<ModeId> = new Set(['matrix', 'particles', 'ghost', 'shatter']);
 let mode: ModeId = 'pixel';
+/** No mode at all: the camera as it is (its mode's button pressed again turns it off; any one, back on). */
+let modeOff = false;
 /** Mirrored, as a camera facing you should be (M flips it: a hidden key). */
 let mirror = true;
 
@@ -101,6 +139,13 @@ function view(): View {
   const dpr = window.devicePixelRatio || 1;
   const s = tileOf(pixelSize());
   // (Tiles a whole number of device pixels, so the grid stays even.)
+  if (modeOff)
+    return {
+      tile: 1,
+      look: 'pixel',
+      time: performance.now() / 1000,
+      mirror,
+    };
   return {
     tile: s <= 1 ? 1 : Math.max(2, Math.round(s * dpr)),
     look: mode,
@@ -156,8 +201,21 @@ slider.addEventListener('input', () => {
 });
 
 const modesBar = byId<HTMLElement>('modes');
+/** Every mode off (the camera as it is), or back on in the one it was in. */
+function setModeOff(off: boolean): void {
+  if (!off) return setMode(mode);
+  modeOff = true;
+  stopSliding();
+  modesBar
+    .querySelectorAll<HTMLButtonElement>('button')
+    .forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  slider.disabled = true;
+  readout.textContent = 'Off';
+  dirty = true;
+}
 function setMode(id: ModeId): void {
   mode = id;
+  modeOff = false;
   modesBar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.mode === id));
   });
@@ -185,7 +243,9 @@ for (const m of MODES) {
   b.setAttribute('aria-label', m.name);
   b.dataset.mode = m.id;
   b.addEventListener('click', () => {
-    setMode(m.id);
+    // (Pressed again, it's off: the camera as it is.)
+    if (!modeOff && mode === m.id) setModeOff(true);
+    else setMode(m.id);
     b.blur();
   });
   modesBar.append(b);
@@ -225,11 +285,11 @@ resize();
 // ---- The camera.
 
 let stream: MediaStream | null = null;
-/** The camera in use (its device id), to mark it in the drawer. */
+/** The camera in use (its device id), to mark it in the panel. */
 let cameraId: string | null = null;
 
 /** The camera last chosen, remembered for next time (in this browser only). */
-const CHOSEN = 'recontexturalizer-02:camera';
+const CHOSEN = 'recontexturalizer-03:camera';
 function chosen(): string | null {
   try {
     return localStorage.getItem(CHOSEN);
@@ -245,9 +305,19 @@ function choose(id: string): void {
   }
 }
 
+/** The camera's light, top right: green while it's on, red while it's off. */
+function showCameraOn(on: boolean): void {
+  const dot = document.getElementById('camera-dot');
+  dot?.toggleAttribute('data-on', on);
+  if (dot) dot.title = on ? 'Camera on' : 'Camera off';
+  const off = document.getElementById('camera-off');
+  if (off) off.hidden = !on;
+}
+
 function stopCamera(): void {
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
+  showCameraOn(false);
 }
 
 /** Why the camera couldn't be had, in words. */
@@ -289,6 +359,7 @@ async function startCamera(id: string | null = chosen()): Promise<void> {
       },
     });
     stream = next;
+    showCameraOn(true);
     video.srcObject = next;
     await video.play();
     const track = next.getVideoTracks()[0];
@@ -297,6 +368,7 @@ async function startCamera(id: string | null = chosen()): Promise<void> {
     // A camera facing away isn't a mirror.
     mirror = settings.facingMode !== 'environment';
     track.addEventListener('ended', () => {
+      if (stream === next) showCameraOn(false);
       if (stream === next) showStart('The camera stopped.');
     });
     // From the start screen (not a switch of camera): as it is, then over to pixels.
@@ -326,7 +398,7 @@ async function cameras(): Promise<MediaDeviceInfo[]> {
 }
 
 /**
- * The cameras, in the drawer: the one on marked; choosing another switches to it. (Before starting, where
+ * The cameras, in the panel: the one on marked; choosing another switches to it. (Before starting, where
  * the browser already names them, choosing one starts it.)
  */
 async function listCameras(): Promise<void> {
@@ -363,56 +435,27 @@ void listCameras();
 
 // (Never started on its own, even where it's been allowed before: every visit asks, with the button.)
 
+// In the panel, under the cameras: the camera off, back to the start (its light out).
+const cameraOff = byId<HTMLButtonElement>('camera-off');
+cameraOff.addEventListener('click', () => {
+  setDrawer(false);
+  stopCamera();
+  stopSliding();
+  cameraId = null;
+  document.body.classList.remove('live');
+  startNote.textContent = 'The camera’s picture stays on this device: nothing is recorded, sent or saved.';
+  startButton.textContent = 'Start camera';
+  void listCameras();
+});
+
 // Off when the page is left, so the camera's light goes out.
 window.addEventListener('pagehide', stopCamera);
 
-// ---- The drawer: the cameras, and a level up, the lab.
-
-function setDrawer(open: boolean): void {
-  document.body.classList.toggle('drawer-open', open);
-  menu.setAttribute('aria-expanded', String(open));
-  drawer.inert = !open;
-}
-menu.addEventListener('click', () => setDrawer(!document.body.classList.contains('drawer-open')));
-
-function showCameras(): void {
-  navView.hidden = true;
-  camerasView.hidden = false;
-}
-async function showLevel(level: Level): Promise<void> {
-  const m = await loadManifest();
-  camerasView.hidden = true;
-  navView.hidden = false;
-  if (!m) {
-    navView.replaceChildren();
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'back';
-    back.textContent = '‹ Camera';
-    back.addEventListener('click', showCameras);
-    const p = document.createElement('p');
-    p.className = 'note';
-    p.textContent = 'The lab’s list couldn’t be loaded.';
-    navView.append(back, p);
-    return;
-  }
-  renderLevel(navView, m, level, { here: HERE, home: showCameras, go: (l) => void showLevel(l) });
-  navView.querySelector<HTMLElement>('.back, .nav a, .nav button')?.focus({ preventScroll: true });
-}
-// Back one level: to this experiment's group (named once the lab's list is in; the lab, if it isn't).
-const up = byId<HTMLButtonElement>('up');
-const groupHere = async (): Promise<{ name: string; group: number } | null> => {
-  const m = await loadManifest();
-  const at = m && locate(m, HERE);
-  return m && at ? { name: m.groups[at.group].name, group: at.group } : null;
-};
-void groupHere().then((g) => {
-  if (g) up.textContent = `‹ Back to ${g.name}`;
-});
-up.addEventListener('click', () => {
-  void groupHere().then((g) => showLevel(g ? { at: 'group', group: g.group } : { at: 'lab' }));
-});
-display.addEventListener('pointerdown', () => setDrawer(false));
+// ---- The drawers: the lab's projects (the burger), and the cameras (the panel, top right).
+const drawers = attachDrawers({ here: HERE });
+/** The cameras' panel opened, or whichever drawer's open closed. */
+const setDrawer = (open: boolean): void => (open ? drawers.panel(true) : drawers.close());
+display.addEventListener('pointerdown', () => drawers.close());
 
 let noticeTimer = 0;
 function say(text: string): void {

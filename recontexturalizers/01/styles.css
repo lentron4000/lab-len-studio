@@ -16,19 +16,26 @@ body {
   margin: 0;
 }
 body {
-  background: #0b0b0c;
+  background: var(--paper);
   overflow: hidden;
   font: 500 12px/1 var(--sans);
   color: var(--ink);
 }
 :root {
-  --ink: #f2f2f0;
-  --muted: #8e9096;
-  --panel: rgba(11, 11, 12, 0.82);
-  --line: #2a2b2e;
+  /* The interface, light or dark with the lab's toggle (the art, the picture, stays as it is). */
+  --ink: light-dark(#111214, #f2f2f0);
+  --muted: light-dark(#5f636b, #8e9096);
+  --panel: light-dark(rgba(244, 244, 242, 0.82), rgba(11, 11, 12, 0.82));
+  --line: light-dark(#d6d6d0, #2a2b2e);
+  /* The page behind the picture, and the ink on a lit button. */
+  --paper: light-dark(#f4f4f2, #0b0b0c);
+  /* The dock's pills, and the shade behind the top bar. */
+  --chip: light-dark(rgba(244, 244, 242, 0.8), rgba(11, 11, 12, 0.78));
+  --shade: light-dark(rgba(244, 244, 242, 0.6), rgba(0, 0, 0, 0.5));
   --focus: #8fb0ff;
-  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'TWKEverettMono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: 'Work Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* (Dark, unless the lab's toggle picks light: shared/theme.ts.) */
   color-scheme: dark;
 }
 #weave {
@@ -68,19 +75,27 @@ body {
   align-items: center;
   gap: 12px;
   padding: 8px 14px;
-  background: rgba(11, 11, 12, 0.78);
-  border-radius: 999px;
+  background: var(--chip);
+  border-radius: var(--container-radius);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   white-space: nowrap;
 }
+.controls label {
+  font: var(--name-font);
+  text-transform: uppercase;
+  letter-spacing: var(--name-spacing);
+}
 .controls input {
   width: min(260px, 40vw);
-  accent-color: #f2f2f0;
+  accent-color: var(--ink);
 }
 .controls output {
-  min-width: 56px;
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
+  min-width: 56px;
 }
 /* The beat: play, tempo, and the count (the beat lit). */
 .sep {
@@ -104,16 +119,19 @@ body {
 .play[aria-pressed='true'] {
   background: var(--ink);
   border-color: var(--ink);
-  color: #0b0b0c;
+  color: var(--paper);
 }
 #bpm {
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   width: 52px;
-  padding: 4px 6px;
+  padding: 4px 9px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   background: none;
   color: var(--ink);
-  font: 500 12px var(--mono);
   text-align: right;
   -moz-appearance: textfield;
   appearance: textfield;
@@ -124,6 +142,10 @@ body {
   margin: 0;
 }
 .unit {
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   margin-left: -6px;
 }
@@ -132,6 +154,9 @@ body {
   gap: 4px;
 }
 .count button {
+  font: var(--hint-font);
+  text-transform: none;
+  letter-spacing: 0;
   width: 20px;
   height: 20px;
   display: grid;
@@ -139,9 +164,8 @@ body {
   padding: 0;
   border: 1px solid transparent;
   border-radius: 4px;
-  font: 500 10px var(--mono);
   color: var(--muted);
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   cursor: pointer;
 }
 .count button:hover {
@@ -154,7 +178,7 @@ body {
 }
 /* The beat playing: lit. */
 .count button.on {
-  color: #0b0b0c;
+  color: var(--paper);
   background: var(--ink);
 }
 /* (Off the interface, but kept: the tempo and the beat, for their keys.) */
@@ -162,16 +186,17 @@ body {
   display: none;
 }
 /* Emoji: round, beside play; the emoji dimmed while off, filled in white while on. */
+/* Emoji: the emoji itself is the button, filling the round buttons' 26px (no ring, no padding). On, it's
+   at full strength; off, faded. */
 .emoji {
   width: 26px;
   height: 26px;
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 50%;
+  border: 0;
   background: none;
-  font: 13px/1 var(--sans);
+  font: 24px/1 var(--sans);
   cursor: pointer;
 }
 .emoji[aria-pressed='false'] {
@@ -179,10 +204,6 @@ body {
 }
 .emoji:hover {
   opacity: 1;
-}
-.emoji[aria-pressed='true'] {
-  background: var(--ink);
-  border-color: var(--ink);
 }
 /* Idle (no pointer movement for a few seconds): the controls and cursor fade away. */
 .controls {
@@ -214,7 +235,7 @@ body {
   font-family: var(--mono);
   font-size: 12px;
   letter-spacing: 0.02em;
-  background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0));
+  background: linear-gradient(var(--shade), transparent);
   pointer-events: none;
 }
 .top h1 {
@@ -222,12 +243,12 @@ body {
   font-size: 12px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.3px;
 }
 .brand {
   display: block;
   height: 15px;
-  color: #ffffff;
+  color: var(--ink);
   pointer-events: auto;
   line-height: 0;
 }
@@ -240,6 +261,14 @@ body {
   fill: currentColor;
 }
 
+/* This session's images, in this project's row of the nav, under its line (the row's 18px right
+   clear of the chevron kept). */
+.images {
+  padding: 0 18px 16px 0;
+}
+.images .note {
+  margin-top: 12px;
+}
 .thumbs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -259,7 +288,7 @@ body {
   border: 1px solid var(--line);
   border-radius: 6px;
   overflow: hidden;
-  background: #1a1b1d;
+  background: light-dark(#e6e6e2, #1a1b1d);
   cursor: pointer;
 }
 .thumbs img {
@@ -341,6 +370,9 @@ body {
 
 /* ---- A passing message (a refused file, a photo that couldn't be read). */
 .notice {
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   position: fixed;
   z-index: 3;
   left: 50%;
@@ -348,9 +380,8 @@ body {
   transform: translateX(-50%);
   margin: 0;
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: var(--container-radius);
   background: var(--panel);
-  font-size: 12px;
   opacity: 0;
   transition: opacity 0.3s ease;
   pointer-events: none;
@@ -368,8 +399,8 @@ body {
   gap: 6px;
   max-width: 100%;
   padding: 6px;
-  border-radius: 999px;
-  background: rgba(11, 11, 12, 0.78);
+  border-radius: var(--container-radius);
+  background: var(--chip);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   transition: opacity 0.4s ease;
@@ -378,21 +409,23 @@ body {
   display: none;
 }
 .effects button {
-  padding: 5px 11px;
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
+  padding: var(--control-pad);
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: none;
-  color: var(--muted);
-  font: 500 12px var(--sans);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  color: var(--ink);
   cursor: pointer;
 }
 .effects button:hover {
-  color: var(--ink);
+  border-color: var(--ink);
 }
 .effects button[aria-pressed='true'] {
   background: var(--ink);
   border-color: var(--ink);
-  color: #0b0b0c;
+  color: var(--paper);
 }
 .idle .effects {
   opacity: 0;
@@ -431,11 +464,12 @@ body {
   .emoji {
     width: 32px;
     height: 32px;
+    font-size: 29px;
   }
   .count button {
     width: 30px;
     height: 30px;
-    font-size: 12px;
+    font-size: 10px;
   }
   .play {
     width: 32px;
@@ -443,16 +477,13 @@ body {
   }
 }
 @media (max-width: 700px) {
-  /* The burger and the number left, Len Studio centred (the series' name, there's no room for). */
+  /* The burger and the name left, Len Studio centred. */
   .top h1 {
     white-space: nowrap;
   }
-  .top .series {
-    display: none;
-  }
   /* The controls: a rounded panel, the slider on a row of its own. */
   .controls {
-    border-radius: 16px;
+    border-radius: var(--container-radius);
     gap: 10px 12px;
     padding: 10px 14px;
   }
@@ -468,6 +499,14 @@ body {
     display: none;
   }
   .effects {
-    border-radius: 16px;
+    border-radius: var(--container-radius);
   }
+}
+/* The shortcuts (bottom left): they fade with the rest when the pointer rests, unless they're open. */
+.shortcuts {
+  transition: opacity 0.4s ease;
+}
+.idle .shortcuts:not(:has([aria-expanded='true'])) {
+  opacity: 0;
+  pointer-events: none;
 }

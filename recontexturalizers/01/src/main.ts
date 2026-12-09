@@ -1,7 +1,9 @@
 // Recontexturalizers — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
 // SPDX-License-Identifier: MIT.
+import '../../../shared/fonts.css';
+import '../../../shared/controls.css';
 import '../../../shared/lab-nav.css';
-import { loadManifest, locate, renderLevel, type Level } from '../../../shared/lab-nav';
+import { attachDrawers } from '../../../shared/lab-nav';
 import textileUrl from './assets/textile.webp';
 import { BeatClock, TapTempo } from './beat';
 import { createEffects, EFFECTS, type Moment } from './effects';
@@ -18,7 +20,7 @@ import type { FromWeaver, ToWeaver } from './weaver.worker';
  * (weaver.worker), so nothing stutters while it's made. The Resolution slider averages the picture into
  * bigger and bigger pixels, up to one per square.
  *
- * A new quilt of the same photo comes in through a transition: on Space, or, with the beat playing, on
+ * A new quilt of the same photo comes in through a transition: on N, or, with the beat playing, on
  * every 1 (the first bar counts in: 1 2 3 4, new 2 3 4, new 2 3 4 …). The next one is always made
  * ahead. A new photo comes in at 16 px and sharpens, step by step, down to the photo itself.
  */
@@ -48,13 +50,9 @@ const playButton = byId<HTMLButtonElement>('play');
 const emojiButton = byId<HTMLButtonElement>('emoji');
 const bpmInput = byId<HTMLInputElement>('bpm');
 const countOut = byId<HTMLElement>('count');
-const menu = byId<HTMLButtonElement>('menu');
-const drawer = byId<HTMLElement>('drawer');
 const thumbs = byId<HTMLUListElement>('thumbs');
 const fileInput = byId<HTMLInputElement>('file');
 const notice = byId<HTMLParagraphElement>('notice');
-const imagesView = byId<HTMLElement>('images-view');
-const navView = byId<HTMLElement>('nav-view');
 if (!ctx) throw new Error('Recontexturalizers: 2D canvas is not available');
 
 /** A photo ready to quilt: its working copy (cols × rows cells of PHOTO_CELL), and its cell colours. */
@@ -538,9 +536,14 @@ function stopTransition(): void {
 const transitionSeconds = (): number =>
   clock.running ? TRANSITION_BEATS * clock.beatSeconds : TRANSITIONS[0].seconds;
 
-/** The next quilt of the same photo (Space, or the 1 of a bar). False if it isn't ready yet. */
+/** The next quilt of the same photo (N, or the 1 of a bar). False if it isn't ready yet. */
 function newQuilt(): boolean {
   if (!source || !current) return false;
+  // (Glitching, it's already cutting between quilts: a cut and a tear, now.)
+  if (glitching) {
+    glitchTick(true);
+    return true;
+  }
   // The window changed since it was drawn: start over at this size, no transition.
   if (!sameScreen(current.layout, measure())) {
     void resize();
@@ -666,7 +669,7 @@ function setPlaying(on: boolean): void {
   }
   playButton.setAttribute('aria-pressed', String(on));
   playButton.textContent = on ? '■' : '▶';
-  playButton.title = on ? 'Stop the beat (P)' : 'Play: a new pattern on every 1 (P)';
+  playButton.title = on ? 'Stop the beat (Space)' : 'Play: a new pattern on every 1 (Space)';
 }
 
 function setBpm(bpm: number): void {
@@ -696,7 +699,7 @@ bpmInput.addEventListener('change', () => setBpm(Number(bpmInput.value) || clock
 
 /** What the effects need to know of the moment. */
 function moment(): Moment {
-  return { transitioning: running !== null };
+  return { transitioning: running !== null, glitchHue, tear: tearing };
 }
 
 const fx = createEffects(display, canvas, moment);
@@ -713,11 +716,127 @@ for (const e of EFFECTS) {
     // One at a time (for now): this one on and the rest off, or, if it was on, none.
     const on = !fx.isOn(e.id);
     for (const other of EFFECTS) fx.set(other.id, on && other.id === e.id);
+    setGlitching(fx.isOn('glitch'));
     effectsBar.querySelectorAll<HTMLButtonElement>('button').forEach((x) => {
       x.setAttribute('aria-pressed', String(on && x.dataset.effect === e.id));
     });
   });
   effectsBar.append(b);
+}
+
+// ---- Glitch: cuts between quilts, fast and unevenly, the colours jumping round the wheel, now and then a
+// tear. The quilts are woven ahead into a pool (in the worker, one after another), so a cut is only a copy;
+// the pool keeps turning over, so you never know what comes up. Turned off, it lands on what's showing.
+
+/** Quilts kept to cut between: each a screen-sized canvas (about 16 MB on a large Retina screen). */
+const GLITCH_POOL = 6;
+/** Once the pool's full, one quilt in it is replaced by a new one every this many ms. */
+const GLITCH_TURNOVER = 1200;
+
+/** A quilt pictured, to cut to. */
+interface Cut {
+  woven: Woven;
+  size: number;
+  emoji: boolean;
+  picture: HTMLCanvasElement;
+}
+let glitching = false;
+let pool: Cut[] = [];
+let filling = false;
+let glitchTimer = 0;
+/** Where round the colour wheel Glitch has jumped (radians), and whether it's tearing (see effects.ts). */
+let glitchHue = 0;
+let tearing = false;
+
+/** A cut still right for what's in use: the same photo, screen, resolution and mode. */
+const fits = (c: Cut): boolean =>
+  c.woven.source === source &&
+  c.size === pixelSize() &&
+  c.emoji === emojiMode &&
+  sameScreen(c.woven.layout, measure());
+
+function cutOf(woven: Woven): Cut {
+  const picture = makeCanvas(canvas.width, canvas.height);
+  paint(picture.getContext('2d')!, woven, pixelSize());
+  return { woven, size: pixelSize(), emoji: emojiMode, picture };
+}
+
+/** Weaves quilts into the pool, one after another, for as long as Glitch is on. */
+async function fillPool(): Promise<void> {
+  if (filling) return;
+  filling = true;
+  try {
+    while (glitching && source) {
+      pool = pool.filter(fits);
+      const src = source;
+      const layout = measure();
+      const woven = await weave(src, newSeed(), layout);
+      if (!glitching || source !== src || !sameScreen(measure(), layout)) continue;
+      const cut = cutOf(woven);
+      if (pool.length < GLITCH_POOL) pool.push(cut);
+      else {
+        pool[Math.floor(Math.random() * pool.length)] = cut;
+        await new Promise((r) => setTimeout(r, GLITCH_TURNOVER));
+      }
+    }
+  } finally {
+    filling = false;
+  }
+}
+
+/**
+ * One moment of Glitch: most often a cut to another quilt, the colours maybe sent somewhere else round
+ * the wheel (or back to themselves), and now and then a tear; then the next, soon or not so soon.
+ * `kick` (N, or the beat): a cut and a tear, now.
+ */
+function glitchTick(kick = false): void {
+  window.clearTimeout(glitchTimer);
+  if (!glitching) return;
+  const ready = pool.filter(fits);
+  if (!running && ready.length > 0 && (kick || Math.random() < 0.75)) {
+    const others = ready.filter((c) => c.woven !== current);
+    const cut = (others.length > 0 ? others : ready)[
+      Math.floor(Math.random() * (others.length || ready.length))
+    ];
+    ctx!.setTransform(1, 0, 0, 1, 0, 0);
+    ctx!.drawImage(cut.picture, 0, 0);
+    current = cut.woven;
+    fx.invalidate();
+  }
+  const hue = Math.random();
+  if (hue < 0.5) glitchHue = Math.random() * Math.PI * 2;
+  else if (hue < 0.75) glitchHue = 0;
+  tearing = kick || Math.random() < 0.18;
+  // Uneven: mostly quick, sometimes a pause, now and then a hold.
+  const r = Math.random();
+  const wait =
+    r < 0.7 ? 40 + Math.random() * 140 : r < 0.92 ? 250 + Math.random() * 400 : 700 + Math.random() * 900;
+  glitchTimer = window.setTimeout(glitchTick, wait);
+}
+
+function setGlitching(on: boolean): void {
+  if (on === glitching) return;
+  glitching = on;
+  if (on) {
+    stopTransition();
+    stopSharpening();
+    // What's showing, and the quilt made ahead, to start with.
+    pool = current ? [cutOf(current)] : [];
+    const p = prepared;
+    if (p && p.woven.source === source)
+      pool.push({ woven: p.woven, size: p.size, emoji: p.emoji, picture: p.picture });
+    void fillPool();
+    glitchTick();
+    return;
+  }
+  // Landed: what's showing stays (the colours ease back to themselves), and the pool goes.
+  window.clearTimeout(glitchTimer);
+  tearing = false;
+  pool = [];
+  if (entryInUse?.textile && current?.seed != null) history.replaceState(null, '', `#${current.seed}`);
+  else history.replaceState(null, '', location.pathname + location.search);
+  prepared = null;
+  schedulePrepare();
 }
 
 /** E: emoji mode on and off, the same pattern redrawn, brought in through the transition. */
@@ -817,7 +936,7 @@ async function arrive(src: Source, ticket: number): Promise<void> {
   });
 }
 
-// ---- This session's images: the drawer, and dropping or choosing a photo.
+// ---- This session's images: in the nav, and dropping or choosing a photo.
 
 let nextId = 1;
 
@@ -909,52 +1028,11 @@ fileInput.addEventListener('change', () => {
   if (file) void add(file);
 });
 
-function setDrawer(open: boolean): void {
-  document.body.classList.toggle('drawer-open', open);
-  menu.setAttribute('aria-expanded', String(open));
-  drawer.inert = !open;
-}
-menu.addEventListener('click', () => setDrawer(!document.body.classList.contains('drawer-open')));
-
-// A level up from the images: the lab, to get to its other experiments and drill down within them.
-function showImages(): void {
-  navView.hidden = true;
-  imagesView.hidden = false;
-}
-async function showLevel(level: Level): Promise<void> {
-  const m = await loadManifest();
-  imagesView.hidden = true;
-  navView.hidden = false;
-  if (!m) {
-    navView.replaceChildren();
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'back';
-    back.textContent = '‹ Images';
-    back.addEventListener('click', showImages);
-    const p = document.createElement('p');
-    p.className = 'note';
-    p.textContent = 'The lab’s list couldn’t be loaded.';
-    navView.append(back, p);
-    return;
-  }
-  renderLevel(navView, m, level, { here: HERE, home: showImages, go: (l) => void showLevel(l) });
-  navView.querySelector<HTMLElement>('.back, .nav a, .nav button')?.focus({ preventScroll: true });
-}
-// Back one level: to this experiment's group (named once the lab's list is in; the lab, if it isn't).
-const up = byId<HTMLButtonElement>('up');
-const groupHere = async (): Promise<{ name: string; group: number } | null> => {
-  const m = await loadManifest();
-  const at = m && locate(m, HERE);
-  return m && at ? { name: m.groups[at.group].name, group: at.group } : null;
-};
-void groupHere().then((g) => {
-  if (g) up.textContent = `‹ Back to ${g.name}`;
-});
-up.addEventListener('click', () => {
-  void groupHere().then((g) => showLevel(g ? { at: 'group', group: g.group } : { at: 'lab' }));
-});
-display.addEventListener('pointerdown', () => setDrawer(false));
+// ---- The drawer: the lab's projects (the burger), this session's images in this project's row.
+const drawers = attachDrawers({ here: HERE, extra: byId<HTMLElement>('images-view') });
+/** The drawer opened or closed. */
+const setDrawer = (open: boolean): void => drawers.nav(open);
+display.addEventListener('pointerdown', () => drawers.close());
 
 // Drag and drop, anywhere on the page.
 let dragDepth = 0;
@@ -1016,6 +1094,7 @@ window.addEventListener('keydown', (e) => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen().catch(() => undefined);
   } else if (e.code === 'KeyP') setPlaying(!clock.running);
+  else if (e.code === 'KeyN') newQuilt();
   else if (e.code === 'KeyE') void toggleEmoji();
   else if (/^Digit[1-4]$/.test(e.code)) setTrigger(Number(e.code.slice(5)));
   else if (e.code === 'KeyT') {
@@ -1023,7 +1102,7 @@ window.addEventListener('keydown', (e) => {
     if (bpm) setBpm(bpm);
   } else if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault();
-    newQuilt();
+    setPlaying(!clock.running);
   }
 });
 

@@ -6,19 +6,28 @@
  * before) and the screen. Each can be switched on and off, and eases in and out as it is, so they can
  * be mixed and previewed freely. Without WebGL the picture is shown as it is, and there are none.
  */
-export type EffectId = 'kaleido' | 'warp' | 'zoom' | 'cycle';
+export type EffectId = 'kaleido' | 'warp' | 'zoom' | 'cycle' | 'glitch';
 
 export const EFFECTS: readonly { id: EffectId; name: string; title: string }[] = [
   { id: 'kaleido', name: 'Kaleido', title: 'Mirrored into six turning segments round the centre' },
   { id: 'warp', name: 'Warp', title: 'A slow liquid ripple, stronger during transitions' },
   { id: 'zoom', name: 'Zoom', title: 'A never-ending zoom in, turning steadily' },
   { id: 'cycle', name: 'Cycle', title: 'Colours slowly turn round the colour wheel' },
+  {
+    id: 'glitch',
+    name: 'Glitch',
+    title: 'Cuts between patterns, fast and unevenly, the colours jumping, now and then a tear',
+  },
 ];
 
 /** What the effects need to know of the moment. */
 export interface Moment {
   /** A transition is under way (Warp swells). */
   transitioning: boolean;
+  /** Glitch: where round the colour wheel it's jumped to (radians; 0 is the colours as they are), and
+   * whether it's tearing. (Its cuts between patterns are made before the effects, in main.ts.) */
+  glitchHue: number;
+  tear: boolean;
 }
 
 /** Seconds for an effect to ease fully in or out. */
@@ -41,9 +50,12 @@ uniform float uTime;
 uniform float uTransition;
 uniform float uZoomAt;
 uniform float uZoomTurn;
-uniform float uKaleido, uWarp, uZoom, uCycle;
+uniform float uGlitchHue;
+uniform float uTear;
+uniform float uKaleido, uWarp, uZoom, uCycle, uGlitch;
 const float PI = 3.14159265;
 
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 rot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
 vec3 hueRotate(vec3 c, float a) {
   // Round the colour wheel in YIQ, lightness kept.
@@ -78,23 +90,51 @@ vec3 look(vec2 c, float aspect) {
   return texture2D(uBase, uv).rgb;
 }
 
-void main() {
-  vec2 frag = gl_FragCoord.xy;
-  float aspect = uRes.x / uRes.y;
-  vec2 c = (frag / uRes - 0.5) * vec2(aspect, 1.0);
-
+/** The picture at a point, through Zoom, Kaleido and Warp. */
+vec3 scene(vec2 c, float aspect) {
   // Zoom: forever in, turning steadily. The view doubles every few seconds, and as it does, a copy at
   // half that size fades in under it, so when it starts over there's nothing to see: an endless zoom.
-  vec3 col;
   if (uZoom > 0.001) {
     c = rot(c, uZoomTurn);
     float f = fract(uZoomAt);
     float near = mix(1.0, exp2(f), uZoom);
     float far = mix(1.0, exp2(f - 1.0), uZoom);
-    col = mix(look(c / near, aspect), look(c / far, aspect), f * uZoom);
-  } else {
-    col = look(c, aspect);
+    return mix(look(c / near, aspect), look(c / far, aspect), f * uZoom);
   }
+  return look(c, aspect);
+}
+
+void main() {
+  vec2 frag = gl_FragCoord.xy;
+  float aspect = uRes.x / uRes.y;
+  vec2 c = (frag / uRes - 0.5) * vec2(aspect, 1.0);
+
+  vec3 col;
+  if (uGlitch > 0.001 && uTear > 0.5) {
+    // Glitch's tears (now and then; its cuts and colour jumps are main.ts's), stuttering at 12 a second:
+    // bands torn sideways, blocks shifted, the colours split apart, some bands with their colours swapped.
+    float step12 = floor(uTime * 12.0);
+    float g = uGlitch;
+    vec2 uv = frag / uRes;
+    float rows = mix(14.0, 40.0, hash(vec2(step12, 3.0)));
+    float row = floor(uv.y * rows);
+    float tear = step(0.62, hash(vec2(row, step12)));
+    c.x += g * tear * (hash(vec2(row, step12 + 1.0)) - 0.5) * 0.22;
+    vec2 block = floor(frag / 48.0);
+    float shifted = step(0.93, hash(block + step12));
+    c += g * shifted * (vec2(hash(block + 1.7), hash(block + 4.1)) - 0.5) * 0.12;
+    float split = g * 0.018;
+    col = vec3(
+      scene(c + vec2(split, 0.0), aspect).r,
+      scene(c, aspect).g,
+      scene(c - vec2(split, 0.0), aspect).b
+    );
+    if (g * tear * step(0.75, hash(vec2(row, step12 + 2.0))) > 0.5) col = col.brg;
+  } else {
+    col = scene(c, aspect);
+  }
+  // Glitch: the colour wheel jumped round to where it's been sent (easing back as Glitch goes off).
+  if (uGlitch > 0.001) col = hueRotate(col, uGlitchHue * uGlitch);
 
   // Cycle: round the colour wheel.
   if (uCycle > 0.001) col = hueRotate(col, uCycle * uTime * 0.4);
@@ -175,10 +215,13 @@ export function createEffects(
       'uTransition',
       'uZoomAt',
       'uZoomTurn',
+      'uGlitchHue',
+      'uTear',
       'uKaleido',
       'uWarp',
       'uZoom',
       'uCycle',
+      'uGlitch',
     ].map((n) => [n, loc(main, n)]),
   );
 
@@ -189,7 +232,8 @@ export function createEffects(
   let height = 1;
   let last = performance.now();
   let transition = 0;
-  /** Zoom's progress, in doublings (it only runs while Zoom is on, so it picks up where it left off). */
+  /** Zoom's progress, in doublings, and its turn (radians): they run while Zoom is on, and start over once
+   * it's off (so it turns back upright as it eases out, and next time starts from the picture as it is). */
   let zoomAt = 0;
   let zoomTurn = 0;
 
@@ -219,6 +263,9 @@ export function createEffects(
     transition += ((m.transitioning ? 1 : 0) - transition) * Math.min(1, dt * 4);
     zoomAt += (dt / ZOOM_DOUBLING) * level.get('zoom')!;
     zoomTurn += dt * ZOOM_TURN * level.get('zoom')!;
+    if (level.get('zoom') === 0) zoomAt = zoomTurn = 0;
+    // (Its turn the shorter way round to upright, so easing out unwinds it in under half a turn.)
+    const turn = zoomTurn - 2 * Math.PI * Math.round(zoomTurn / (2 * Math.PI));
 
     gl.viewport(0, 0, width, height);
     gl.useProgram(main);
@@ -229,7 +276,9 @@ export function createEffects(
     gl.uniform1f(u.uTime, now / 1000);
     gl.uniform1f(u.uTransition, transition);
     gl.uniform1f(u.uZoomAt, zoomAt);
-    gl.uniform1f(u.uZoomTurn, zoomTurn);
+    gl.uniform1f(u.uZoomTurn, turn * level.get('zoom')!);
+    gl.uniform1f(u.uGlitchHue, m.glitchHue);
+    gl.uniform1f(u.uTear, m.tear ? 1 : 0);
     for (const e of EFFECTS) gl.uniform1f(u['u' + e.id[0].toUpperCase() + e.id.slice(1)], level.get(e.id)!);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };

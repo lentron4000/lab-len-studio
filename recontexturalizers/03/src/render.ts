@@ -21,9 +21,10 @@ import { cover, gridOf, type Grid } from './fit';
 
 /**
  * The looks: the tiles as pixels, as emoji, as the Matrix's falling code, or as a particle cloud; or
- * black, the video only showing where it moves.
+ * black, the video only showing where it moves; or as a thermal camera sees it; or in the shards of a broken mirror;
+ * or over and over in a Mondrian grid.
  */
-export type Look = 'pixel' | 'emoji' | 'matrix' | 'particles' | 'ghost';
+export type Look = 'pixel' | 'emoji' | 'matrix' | 'particles' | 'ghost' | 'heat' | 'shatter' | 'mondrian';
 
 /** How the video is shown. */
 export interface View {
@@ -68,6 +69,7 @@ uniform vec2 uScreen;
 uniform bool uMirror;
 uniform float uTile;
 uniform vec2 uOffset;
+
 out vec4 o;
 vec3 at(vec2 p) {
   vec2 s = clamp(p / uScreen, 0.0, 1.0);
@@ -232,8 +234,52 @@ void main() {
 }
 `;
 
+/** What a thermal camera would read as warm, from what the camera can see (see heatMap, below). */
+const WARMTH = `
+float warmth(vec3 c) {
+  float y = dot(c, vec3(0.299, 0.587, 0.114));
+  // Skin, by its colour (the redder, less blue side of the colour plane, whatever its brightness).
+  float cb = (c.b - y) * 0.564;
+  float cr = (c.r - y) * 0.713;
+  float skin = exp(-(pow(cr - 0.085, 2.0) / 0.0035 + pow(cb + 0.065, 2.0) / 0.005)) * smoothstep(0.06, 0.2, y);
+  float heat = mix(0.1 + 0.32 * y, 0.74 + 0.16 * y, skin);
+  // (A light's hot: anything glaring.)
+  return heat + 0.35 * smoothstep(0.88, 1.0, y);
+}
+`;
+
+// Heat map's auto-ranging, a pass of one texel: the coldest, hottest and mean warmth in the picture (a
+// grid of readings over it), eased toward from the last frame's, as a thermal camera's range follows the
+// scene a moment behind.
+const STATS = `#version 300 es
+precision highp float;
+uniform sampler2D uCells;
+uniform sampler2D uPrevStats;
+uniform vec2 uGrid;
+uniform float uKeep;
+out vec4 o;
+${WARMTH}
+void main() {
+  float lo = 1.0;
+  float hi = 0.0;
+  float sum = 0.0;
+  for (int i = 0; i < 20; i++) {
+    for (int j = 0; j < 14; j++) {
+      ivec2 cell = ivec2((vec2(i, j) + 0.5) / vec2(20.0, 14.0) * uGrid);
+      float h = clamp(warmth(texelFetch(uCells, cell, 0).rgb), 0.0, 1.0);
+      lo = min(lo, h);
+      hi = max(hi, h);
+      sum += h;
+    }
+  }
+  vec3 now = vec3(lo, hi, sum / 280.0);
+  o = vec4(mix(now, texelFetch(uPrevStats, ivec2(0), 0).rgb, uKeep), 1.0);
+}
+`;
+
 const SCREEN =
   COMMON +
+  WARMTH +
   `
 uniform int uMode;
 uniform sampler2D uCells;
@@ -249,6 +295,10 @@ uniform sampler2D uCode;
 uniform int uCodeCount;
 uniform vec2 uCodeGlyph;
 uniform sampler2D uVapourScreen;
+uniform sampler2D uStats;
+uniform vec2 uImpact;
+uniform float uShatterAge;
+uniform float uSeed;
 
 float hash(vec2 v) { return fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -292,8 +342,234 @@ vec3 matrix(vec2 g, ivec2 cell, vec3 c) {
   return lit * ink + green * glow * 0.45 * v;
 }
 
+/**
+ * Heat map: as a thermal camera sees it. It sees heat, not light, so (a guess at what's warm from what
+ * the camera can see) skin glows hot whether it's lit or in shadow, hair and clothes are cooler, the room
+ * cold, lamps hot. Its sensor (a grid of tiny thermometers, a few hundred across at best: the tiles) is
+ * coarse, and its picture smoothed up from it. It sharpens edges, so a warm figure has a dark halo
+ * against the cold; each column of its sensor reads a little differently (faint stripes); and it ranges
+ * itself to the scene, coldest to hottest; and it shows the heat in "ironbow": black, through violet, red and orange, to white hot.
+ */
+float warmthAt(ivec2 cell) {
+  ivec2 last = ivec2(uGrid) - 1;
+  return warmth(texelFetch(uCells, clamp(cell, ivec2(0), last), 0).rgb);
+}
+/** The readings, smoothed between (the warmth of each, not of a blend of their colours). */
+float warmthNear(vec2 g) {
+  ivec2 c0 = ivec2(floor(g));
+  vec2 f = fract(g);
+  return mix(mix(warmthAt(c0), warmthAt(c0 + ivec2(1, 0)), f.x),
+             mix(warmthAt(c0 + ivec2(0, 1)), warmthAt(c0 + ivec2(1, 1)), f.x), f.y);
+}
+/** The readings, curved smoothly through (a cubic B-spline, over the sixteen around): no facets. */
+vec4 bspline(float f) {
+  float g = 1.0 - f;
+  return vec4(g * g * g, 3.0 * f * f * f - 6.0 * f * f + 4.0, 3.0 * g * g * g - 6.0 * g * g + 4.0, f * f * f) / 6.0;
+}
+float warmthSmooth(vec2 g) {
+  ivec2 c0 = ivec2(floor(g)) - 1;
+  vec2 f = fract(g);
+  vec4 wx = bspline(f.x);
+  vec4 wy = bspline(f.y);
+  float h = 0.0;
+  for (int j = 0; j < 4; j++) {
+    float row = 0.0;
+    for (int i = 0; i < 4; i++) row += wx[i] * warmthAt(c0 + ivec2(i, j));
+    h += wy[j] * row;
+  }
+  return h;
+}
+vec3 ironbow(float h) {
+  h = clamp(h, 0.0, 1.0);
+  vec3 c = mix(vec3(0.0, 0.0, 0.04), vec3(0.17, 0.0, 0.46), smoothstep(0.0, 0.2, h));
+  c = mix(c, vec3(0.62, 0.0, 0.58), smoothstep(0.2, 0.42, h));
+  c = mix(c, vec3(0.94, 0.22, 0.1), smoothstep(0.42, 0.62, h));
+  c = mix(c, vec3(1.0, 0.68, 0.0), smoothstep(0.62, 0.82, h));
+  return mix(c, vec3(1.0, 1.0, 0.88), smoothstep(0.82, 1.0, h));
+}
+vec3 heatMap(vec2 p) {
+  vec2 g = (p + uOffset) / uTile - 0.5;
+  float h = warmthSmooth(g);
+  // Its edge sharpening: against the warmth around, a few readings off.
+  float around = (warmthNear(g + vec2(3.0, 0.0)) + warmthNear(g - vec2(3.0, 0.0)) + warmthNear(g + vec2(0.0, 3.0)) +
+                  warmthNear(g - vec2(0.0, 3.0))) * 0.25;
+  h += (h - around) * 0.45;
+  // Auto-ranged: the coldest it sees, black; the hottest, white. (Never stretched too far: a scene all
+  // one warmth stays mostly one colour, and noisy, as on a thermal camera.)
+  vec3 range = texelFetch(uStats, ivec2(0), 0).rgb;
+  h = (h - range.x) / max(range.y - range.x, 0.3);
+  // Its columns, each a little off; and its own noise, fresh each frame.
+  float column = floor(g.x + 0.5);
+  h += (hash(vec2(column, 3.0)) - 0.5) * 0.025;
+  h += (hash(floor(p / 2.0) + fract(uTime * 7.3) * 91.0) - 0.5) * 0.03;
+  return ironbow(h);
+}
+
+/**
+ * Shatter: a mirror broken on the ground. Glass breaks from where it was struck, in straight lines:
+ * cracks run straight out from there; and between each two, short straight cracks cross from one to the
+ * other, close together near the blow, further apart away from it (and never quite lining up with the
+ * next pair's), so the pieces are splinters at the heart, angular slivers further out; and some big
+ * pieces split again, a crack straight across. Each piece lies at its own slight tilt, so it reflects its
+ * own piece of the picture, a little turned, shifted, nearer or further, and lit differently: some catch
+ * the light. The cracks are dark, their edges glinting. Here and there a piece is gone: the ground.
+ * Coming to it, the cracks race out from the blow, and the pieces settle into their tilts.
+ */
+const float SECTORS = 15.0;
+const float TAU = 6.2831853;
+/** Where the kth crack out runs (radians): evenly round, each a little off. */
+float rayAngle(float k) {
+  return (k + 0.7 * (hash(vec2(mod(k, SECTORS), 5.3)) - 0.5)) / SECTORS * TAU;
+}
+/** How far from the blow the jth crack across, between the kth and next crack out, meets the crack out on that side (0, the kth; 1, the next). */
+float ringAt(float k, float j, float side, float r0) {
+  return r0 * pow(1.6, j + 0.55 * (hash(vec2(mod(k, SECTORS) * 7.0 + side, j)) - 0.5));
+}
+vec3 shatter(vec2 p) {
+  float R = length(uScreen);
+  float r0 = R * 0.012;
+  vec2 d = p - uImpact;
+  float r = length(d);
+  float a = atan(d.y, d.x);
+  if (a < 0.0) a += TAU;
+  // Which two cracks out it's between.
+  float k = floor(a / TAU * SECTORS);
+  if (a < rayAngle(k)) k -= 1.0;
+  else if (a >= rayAngle(k + 1.0)) k += 1.0;
+  float a0 = rayAngle(k);
+  float a1 = rayAngle(k + 1.0);
+  vec2 u0 = vec2(cos(a0), sin(a0));
+  vec2 u1 = vec2(cos(a1), sin(a1));
+  float crack = min(abs(d.x * u0.y - d.y * u0.x), abs(d.x * u1.y - d.y * u1.x));
+  // Which of the cracks across it's past (some left out: longer pieces).
+  float guess = floor(log(max(r, 1.0) / r0) / log(1.6));
+  float ring = guess - 2.0;
+  vec2 inner0 = u0 * ringAt(k, ring, 0.0, r0);
+  vec2 inner1 = u1 * ringAt(k, ring, 1.0, r0);
+  for (int i = -1; i <= 2; i++) {
+    float j = guess + float(i);
+    if (hash(vec2(mod(k, SECTORS) * 3.0 + 1.0, j)) < 0.18) continue;
+    vec2 e0 = u0 * ringAt(k, j, 0.0, r0);
+    vec2 e1 = u1 * ringAt(k, j, 1.0, r0);
+    vec2 along = e1 - e0;
+    float side = (along.x * (d.y - e0.y) - along.y * (d.x - e0.x)) / length(along);
+    crack = min(crack, abs(side));
+    // (Past it: on its far side from the blow.)
+    if (side < 0.0) {
+      ring = j;
+      inner0 = e0;
+      inner1 = e1;
+    }
+  }
+  vec2 piece = vec2(mod(k, SECTORS), ring);
+  // The piece's middle: past its inner crack, toward its outer.
+  vec2 middle = uImpact + (inner0 + inner1) * 0.5 * 1.3;
+  // Big pieces split again: a crack straight across, through its middle.
+  if (length(inner0 - inner1) > R * 0.05 && hash(piece + 51.0) < 0.6) {
+    float ca = hash(piece + 57.0) * 3.1416;
+    vec2 n = vec2(-sin(ca), cos(ca));
+    float s = dot(p - middle, n);
+    crack = min(crack, abs(s));
+    piece += step(0.0, s) * vec2(0.5, 0.25);
+  }
+  // The cracks, racing out from the blow; the pieces settling into their tilts behind them.
+  float reach = R * pow(clamp(uShatterAge / 0.6, 0.0, 1.0), 0.5) * 1.1;
+  float broken = step(r, reach);
+  float settle = smoothstep(0.0, 0.5, uShatterAge - r / R * 0.6);
+  float h1 = hash(piece + 3.1);
+  float h2 = hash(piece + 7.7);
+  float h3 = hash(piece + 11.3);
+  float h4 = hash(piece + 19.9);
+  float h5 = hash(piece + 23.5);
+  float h6 = hash(piece + 29.1);
+  float turn = (h1 - 0.5) * 0.12 * settle;
+  vec2 shift = (vec2(h2, h3) - 0.5) * R * 0.03 * settle;
+  float scale = 1.0 + (h4 - 0.5) * 0.07 * settle;
+  vec2 rel = (p - middle) * scale;
+  vec2 from = middle + vec2(cos(turn) * rel.x - sin(turn) * rel.y, sin(turn) * rel.x + cos(turn) * rel.y) + shift;
+  vec3 col = at(mix(p, from, broken));
+  // Lit by its tilt: darker or brighter, and some catching the light, a sheen across them.
+  vec2 lean = normalize(vec2(h5, h6) - 0.5 + 0.001);
+  float sheen = smoothstep(-0.5, 1.0, dot(lean, p - middle) / (R * 0.12)) * step(0.8, h5);
+  col *= mix(1.0, 0.7 + 0.5 * h6, settle);
+  col += vec3(0.9, 0.95, 1.0) * sheen * 0.22 * settle;
+  // A piece gone (out from the heart): the ground under it.
+  if (h2 > 0.975 && r > R * 0.08) {
+    float grit = hash(floor(p / 2.0));
+    col = mix(col, vec3(0.04 + 0.05 * grit), settle);
+  }
+  // The crack: a dark line, its edge catching the light; at the heart, crushed to white.
+  float width = mix(0.5, 1.2, hash(piece + 41.0));
+  float glint = exp(-pow((crack - width - 0.8) / 0.5, 2.0)) * (0.2 + 0.6 * step(0.5, h4));
+  vec3 cracked = col * smoothstep(width * 0.3, width + 0.3, crack) + vec3(glint) * 0.5;
+  cracked = mix(cracked, vec3(0.85), smoothstep(r0 * 1.2, 0.0, r) * 0.85);
+  return mix(col, cracked, broken);
+}
+
+/**
+ * Mondrian: the screen divided as Mondrian divided his canvases: split, and its parts split again, and
+ * again (the longer way, mostly; not too evenly), into rectangles large and small, with thick black lines
+ * between. In each, the picture, cropped to its shape, and turned a quarter, a half
+ * or three quarters round, or not, at random. (A new grid each time it's chosen: uSeed.)
+ */
+vec3 mondrian(vec2 p) {
+  float R = length(uScreen);
+  vec2 lo = vec2(0.0);
+  vec2 hi = uScreen;
+  float id = 1.0;
+  for (int i = 0; i < 6; i++) {
+    vec2 size = hi - lo;
+    // (The first two splits always; after, more and more likely to stop; and never too small.)
+    if (i > 1 && hash(vec2(id, uSeed)) < 0.15 + 0.12 * float(i)) break;
+    if (max(size.x, size.y) < R * 0.14) break;
+    bool across = size.x > size.y * 1.25 || (size.y <= size.x * 1.25 && hash(vec2(id, uSeed + 1.0)) < 0.5);
+    float cut = mix(0.25, 0.75, hash(vec2(id, uSeed + 2.0)));
+    if (across) {
+      float x = lo.x + size.x * cut;
+      if (p.x < x) hi.x = x;
+      else lo.x = x;
+      id = id * 2.0 + step(x, p.x);
+    } else {
+      float y = lo.y + size.y * cut;
+      if (p.y < y) hi.y = y;
+      else lo.y = y;
+      id = id * 2.0 + step(y, p.y);
+    }
+  }
+  // The black lines (not round the screen's edge: the painting runs off it).
+  float lineHalf = max(3.0, R * 0.0045);
+  vec2 fromLo = mix(p - lo, vec2(1e9), step(lo, vec2(0.5)));
+  vec2 toHi = mix(hi - p, vec2(1e9), step(uScreen - 0.5, hi));
+  float edge = min(min(fromLo.x, fromLo.y), min(toHi.x, toHi.y));
+  if (edge < lineHalf) return vec3(0.04);
+  vec2 uv = (p - lo) / (hi - lo);
+  float turn = floor(hash(vec2(id, uSeed + 3.0)) * 4.0);
+  if (turn == 1.0) uv = vec2(uv.y, 1.0 - uv.x);
+  else if (turn == 2.0) uv = 1.0 - uv;
+  else if (turn == 3.0) uv = vec2(1.0 - uv.y, uv.x);
+  // Cropped to its shape (not squeezed): as much of the picture as fits, from the middle.
+  vec2 size = hi - lo;
+  float shape = mod(turn, 2.0) == 1.0 ? size.y / size.x : size.x / size.y;
+  float screen = uScreen.x / uScreen.y;
+  if (shape > screen) uv.y = 0.5 + (uv.y - 0.5) * screen / shape;
+  else uv.x = 0.5 + (uv.x - 0.5) * shape / screen;
+  return at(uv * uScreen);
+}
+
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uScreen.y - gl_FragCoord.y);
+  if (uMode == 9) {
+    o = vec4(mondrian(p), 1.0);
+    return;
+  }
+  if (uMode == 8) {
+    o = vec4(shatter(p), 1.0);
+    return;
+  }
+  if (uMode == 7) {
+    o = vec4(heatMap(p), 1.0);
+    return;
+  }
   // (Particles: the vapour, under them; they're drawn over it after.)
   if (uMode == 4) {
     o = vec4(texture(uVapourScreen, gl_FragCoord.xy / uScreen).rgb, 1.0);
@@ -370,12 +646,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
   let screenProgram: WebGLProgram;
   let vapourProgram: WebGLProgram;
   let particleProgram: WebGLProgram;
+  let statsProgram: WebGLProgram;
   try {
     cellsProgram = program(CELLS);
     pickProgram = program(PICK);
     screenProgram = program(SCREEN);
     vapourProgram = program(VAPOUR);
     particleProgram = program(PARTICLE, PARTICLE_VERTEX);
+    statsProgram = program(STATS);
   } catch (e) {
     console.error(e);
     return null;
@@ -491,7 +769,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
 
   const uniforms = (p: WebGLProgram, names: string[]): Record<string, WebGLUniformLocation | null> =>
     Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
-  const common = ['uVideo', 'uCrop', 'uScreen', 'uMirror', 'uTile', 'uOffset'];
+  const common = [
+    'uVideo',
+    'uCrop',
+    'uScreen',
+    'uMirror',
+    'uTile',
+    'uOffset',
+  ];
   const uc = uniforms(cellsProgram, [...common, 'uPrev', 'uKeep']);
   const up = uniforms(pickProgram, [
     'uCells',
@@ -518,7 +803,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
     'uCodeCount',
     'uCodeGlyph',
     'uVapourScreen',
+    'uStats',
+    'uImpact',
+    'uShatterAge',
+    'uSeed',
   ]);
+  const ut = uniforms(statsProgram, ['uCells', 'uPrevStats', 'uGrid', 'uKeep']);
   const flow = ['uCells', 'uScreen', 'uTile', 'uOffset', 'uGrid', 'uTime'];
   const uv = uniforms(vapourProgram, [...flow, 'uVapour', 'uSize', 'uFade']);
   const ux = uniforms(particleProgram, flow);
@@ -537,6 +827,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
   let vapour: [Target, Target] | null = null;
   let vapourSize = [0, 0];
   let lastLook: Look | null = null;
+  // Heat map's range (a texel each: the last, and the next).
+  let stats: [Target, Target] | null = null;
+  // Shatter's blow: when (view.time) and where (a fraction of the screen), anew each time it's chosen.
+  let shatteredAt = 0;
+  let impact = [0.5, 0.5];
+  // Mondrian's grid, anew each time it's chosen.
+  let seed = 0;
 
   const bind = (unit: number, t: WebGLTexture, loc: WebGLUniformLocation | null): void => {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -660,6 +957,26 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         vapour = [next, last];
       }
+      if (view.look === 'shatter' && lastLook !== 'shatter') {
+        shatteredAt = view.time;
+        impact = [0.3 + 0.4 * Math.random(), 0.3 + 0.4 * Math.random()];
+      }
+      if (view.look === 'mondrian' && lastLook !== 'mondrian') seed = Math.floor(Math.random() * 1000);
+      if (view.look === 'heat' && !original) {
+        // (Fresh, coming to it: no last range to ease from.)
+        const fresh = !stats || lastLook !== 'heat';
+        stats ??= [target(1, 1), target(1, 1)];
+        const [last, next] = stats;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, next.fbo);
+        gl.viewport(0, 0, 1, 1);
+        gl.useProgram(statsProgram);
+        bind(0, cells![0].texture, ut.uCells);
+        bind(1, last.texture, ut.uPrevStats);
+        gl.uniform2f(ut.uGrid, g.across, g.down);
+        gl.uniform1f(ut.uKeep, fresh ? 0 : 0.75);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        stats = [next, last];
+      }
       lastLook = view.look;
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -671,6 +988,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
       const lod = Math.max(0, Math.log2(GLYPH / tile));
       gl.uniform1i(us.uColumns, ATLAS_COLUMNS);
       gl.uniform1f(us.uLod, lod);
+      if (view.look === 'heat') {
+        gl.uniform2f(us.uGrid, g.across, g.down);
+        bind(6, stats![0].texture, us.uStats);
+      }
       if (view.look === 'matrix') {
         const m = loadCode();
         bind(4, m.atlas, us.uCode);
@@ -693,7 +1014,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
         matrix: 3,
         particles: 4,
         ghost: 6,
+        heat: 7,
+        shatter: 8,
+        mondrian: 9,
       };
+      if (view.look === 'mondrian') gl.uniform1f(us.uSeed, seed);
+      if (view.look === 'shatter') {
+        gl.uniform2f(us.uImpact, impact[0]! * width, impact[1]! * height);
+        gl.uniform1f(us.uShatterAge, view.time - shatteredAt);
+      }
       gl.uniform1i(us.uMode, original ? 0 : modes[view.look]);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 

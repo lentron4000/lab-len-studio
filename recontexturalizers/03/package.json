@@ -1,5 +1,5 @@
 {
-  "name": "recontexturalizers-02",
+  "name": "recontexturalizers-03",
   "version": "0.1.0",
   "description": "Live camera video, pixelated, or redrawn in emoji.",
   "author": "Lenny Ford <https://len.studio>",
@@ -7,8 +7,8 @@
   "homepage": "https://len.studio",
   "private": true,
   "lab": {
-    "title": "Recontexturalizer 02",
-    "summary": "Your camera, live, down to pixels.",
+    "title": "RT03",
+    "summary": "Video based pattern and texture filters.",
     "hidden": true
   },
   "type": "module",

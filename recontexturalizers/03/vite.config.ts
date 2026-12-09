@@ -6,5 +6,5 @@ import { labDevServer } from '../../scripts/lab-dev.mjs';
 export default defineConfig({
   base: './',
   // In development: the lab's navigation, and its other experiments (see scripts/lab-dev.mjs).
-  plugins: [labDevServer('recontexturalizers/02') as Plugin],
+  plugins: [labDevServer('recontexturalizers/03') as Plugin],
 });
