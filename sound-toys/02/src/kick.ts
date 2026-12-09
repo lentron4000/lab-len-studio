@@ -3,8 +3,10 @@
 import { audio, audioNow } from './audio';
 
 /** The tempo everything keeps: the kicks, the rings, the morphs and the turns. */
-export const BPM = 120;
+export const BPM = 80;
 export const BEAT = 60 / BPM;
+/** The delay's repeat time: a dotted eighth. */
+export const ECHO_TIME = 0.75 * BEAT;
 /** How far ahead notes and kicks are scheduled on the audio clock, and how often the schedulers look. */
 export const AHEAD = 0.12;
 export const TICK_MS = 25;

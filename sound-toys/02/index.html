@@ -3,60 +3,141 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Sound Toy 02</title>
+    <title>ST02</title>
     <meta
       name="description"
-      content="A sound toy by Lenny Ford (len.studio): a tunnel on the beat, ring after ring, round, square or triangular."
+      content="Midi mappable visual synthesizer. By Lenny Ford (len.studio)."
     />
     <meta name="author" content="Lenny Ford, Len Studio" />
+    <!-- Light or dark as last picked in the lab's drawer (shared/theme.ts), before the first paint. -->
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        if (t === 'light' || t === 'dark') document.documentElement.style.colorScheme = t;
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;500&display=swap"
     />
   </head>
   <body>
     <canvas id="stage" aria-label="A tunnel. Each kick adds a ring at its far end."></canvas>
     <header class="top">
       <div class="title">
-        <button class="burger" id="menu" type="button" aria-controls="drawer" aria-expanded="false" aria-label="Menu">
+        <button
+          class="burger"
+          id="menu"
+          type="button"
+          aria-controls="drawer"
+          aria-expanded="false"
+          aria-label="Projects"
+        >
           <span></span><span></span>
         </button>
-        <h1><span class="series">Sound Toy </span>02</h1>
+        <h1>ST02</h1>
       </div>
-      <a class="brand" href="https://len.studio" target="_blank" rel="noopener" aria-label="Len Studio"
-        ><svg viewBox="0 0 196 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-          <path d="M0 30V0H25.7316V14.75H58.2981V30H0Z" fill="#B7FF9A" />
+      <a class="brand" href="https://len.studio" target="_blank" rel="noopener" aria-label="Len Lab"
+        ><svg
+          viewBox="0 0 485 75"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+          focusable="false"
+        >
           <path
-            d="M66.82 30V0H123.108V8.09211H92.5515V10.7368H122.404V18.8289H92.5515V21.9079H124.012V30H66.82Z"
-            fill="#B7FF9A"
+            fill="currentColor"
+            d="M2.55211 0H21.2676C22.969 0 23.8197 0.595238 23.8197 1.78571V15.4762V36.6071V57.7381C23.8197 58.9286 24.6704 59.5238 26.3719 59.5238H102.052C103.753 59.5238 104.604 58.9286 104.604 57.7381V47.0238C104.604 45.8333 105.455 45.2381 107.156 45.2381H147.139C148.841 45.2381 149.691 45.8333 149.691 47.0238V56.5238C149.691 58.1807 148.348 59.5238 146.691 59.5238H107.156C105.88 59.5238 104.604 60.119 104.604 61.3095L104.269 72.0932C104.219 73.713 102.891 75 101.27 75H26.8197C25.1629 75 23.8197 73.6569 23.8197 72V61.3095C23.8197 59.5238 23.3944 59.5238 21.2676 59.5238H3C1.34314 59.5238 0 58.1807 0 56.5238V37.3512V15.1786V1.78571C0 0.595238 0.850705 0 2.55211 0Z"
           />
           <path
-            d="M132.978 30V0H167.555L175.495 26.0526V0H196V30H161.524L153.483 3.9079V30H132.978Z"
-            fill="#B7FF9A"
+            fill="currentColor"
+            d="M190.591 0H290.974C292.675 0 293.526 0.595238 293.526 1.78571V13.6905C293.526 14.881 294.377 15.4762 296.078 15.4762H314.793C316.495 15.4762 317.346 16.0714 317.346 17.2619V27.9762C317.346 29.1667 316.495 29.7619 314.793 29.7619H296.078C294.377 29.7619 293.526 30.3571 293.526 31.5476V43.4524C293.526 44.6429 294.377 45.2381 296.078 45.2381H314.793C316.495 45.2381 317.346 45.8333 317.346 47.0238V73.2143C317.346 74.4048 316.495 75 314.793 75H296.078C294.377 75 293.526 74.4048 293.526 73.2143V47.0238C293.526 45.8333 292.675 45.2381 290.974 45.2381H190.591C188.889 45.2381 188.038 45.8333 188.038 47.0238V73.2143C188.038 74.4048 187.188 75 185.486 75H166.771C165.069 75 164.219 74.4048 164.219 73.2143V47.0238C164.219 45.8333 165.069 45.2381 166.771 45.2381H185.486C187.188 45.2381 188.038 44.6429 188.038 43.4524V31.5476C188.038 30.3571 187.188 29.7619 185.486 29.7619H166.771C165.069 29.7619 164.219 29.1667 164.219 27.9762V17.2619C164.219 16.0714 165.069 15.4762 166.771 15.4762H185.486C187.188 15.4762 188.038 14.881 188.038 13.6905V1.78571C188.038 0.595238 188.889 0 190.591 0ZM190.591 15.4762C188.889 15.4762 188.038 16.0714 188.038 17.2619V27.9762C188.038 29.1667 188.889 29.7619 190.591 29.7619H290.974C292.675 29.7619 293.526 29.1667 293.526 27.9762V17.2619C293.526 16.0714 292.675 15.4762 290.974 15.4762H190.591Z"
+            fill-rule="evenodd"
+            clip-rule="evenodd"
+          />
+          <path
+            fill="currentColor"
+            d="M334.425 0H458.628C460.33 0 461.18 0.595238 461.18 1.78571V13.6905C461.18 14.881 462.031 15.4762 463.732 15.4762H482.448C484.149 15.4762 485 16.0714 485 17.2619V27.9762C485 29.1667 484.149 29.7619 482.448 29.7619H463.732C462.031 29.7619 461.18 30.3571 461.18 31.5476V43.4524C461.18 44.6429 462.031 45.2381 463.732 45.2381H482.448C484.149 45.2381 485 45.8333 485 47.0238V57.7381C485 58.9286 484.149 59.5238 482.448 59.5238H463.732C462.031 59.5238 461.18 60.119 461.18 61.3095V73.2143C461.18 74.4048 460.33 75 458.628 75H334.425C332.724 75 331.873 74.4048 331.873 73.2143V1.78571C331.873 0.595238 332.724 0 334.425 0ZM358.245 15.4762C356.544 15.4762 355.693 16.0714 355.693 17.2619V27.9762C355.693 29.1667 356.544 29.7619 358.245 29.7619H458.628C460.33 29.7619 461.18 29.1667 461.18 27.9762V17.2619C461.18 16.0714 460.33 15.4762 458.628 15.4762H358.245ZM358.245 45.2381C356.544 45.2381 355.693 45.8333 355.693 47.0238V57.7381C355.693 58.9286 356.544 59.5238 358.245 59.5238H458.628C460.33 59.5238 461.18 58.9286 461.18 57.7381V47.0238C461.18 45.8333 460.33 45.2381 458.628 45.2381H358.245Z"
+            fill-rule="evenodd"
+            clip-rule="evenodd"
           /></svg
       ></a>
-      <button class="go" id="go" type="button">Start</button>
+      <!-- Under the logo: the tunnel's colours (4 to 9), a swatch each, the one showing ringed. -->
+      <div class="swatches" id="swatches" role="group" aria-label="Colour"></div>
+      <div class="tools">
+        <!-- Top right: connecting (MIDI), as Sound Toy 01's: its light, opening the panel on the right (MIDI first, then the sound and the tunnel's controls). -->
+        <button class="conn" id="panel-toggle" type="button" aria-controls="panel" aria-expanded="false">
+          <i id="midi-dot" title="MIDI not connected"></i>midi
+        </button>
+      </div>
     </header>
 
-    <!-- The drawer: the sound, MIDI and the tunnel's controls, and a level up, the lab's other experiments. -->
-    <aside class="drawer" id="drawer" aria-label="Menu" inert>
+    <!-- The lab's drawer, from the left: every project. -->
+    <aside class="drawer" id="drawer" aria-label="Projects" inert>
+      <nav class="view" id="nav-view" aria-label="Projects"></nav>
+    </aside>
+    <!-- This experiment's own panel, from the right: MIDI, the sound and the tunnel's controls. -->
+    <aside class="drawer panel" id="panel" aria-label="Controls" inert>
       <section class="view" id="home-view">
-        <button class="back" id="up" type="button">‹ Back</button>
         <div id="controls"></div>
       </section>
-      <nav class="view" id="nav-view" aria-label="Lab" hidden></nav>
     </aside>
 
     <p id="toast" hidden></p>
-    <p id="warning">Photosensitivity warning: the strobe (Shift S) flashes rapidly.</p>
-    <p id="hint">
-      Space · Go &nbsp; A&#8288;–&#8288;’ · Play &nbsp; Z X · Octave &nbsp; ⇪ · Arp &nbsp; Tab · Hold &nbsp; , . · Sound
-      <br />With Shift: R · Reverse &nbsp; S · Strobe &nbsp; H · Light &nbsp; L · Lightning &nbsp; W · Wires &nbsp; A · Sway
-      &nbsp; K · Kick &nbsp; F · Full screen &nbsp; M · MIDI map <br />1 2 3 · Shape &nbsp; 4&#8288;–&#8288;9 · Colour &nbsp; ← → ·
-      Turn &nbsp; ↑ ↓ · Thickness &nbsp; Drag · Steer &nbsp; 0 · Reset
-    </p>
+    <!-- Start and stop (Space): beside the keyboard, on its right, the tempo under it. -->
+    <button class="go" id="go" type="button" aria-label="Start" title="Start (Space)"></button>
+    <!-- Under it, the tempo (it keeps to one: src/kick.ts). -->
+    <p class="bpm" id="bpm"><span class="value"></span> BPM</p>
+    <!-- Bottom right: the controls (the panel, as the MIDI light opens it). -->
+    <button class="controls-toggle" id="controls-toggle" type="button" aria-controls="panel" aria-expanded="false">
+      Controls
+    </button>
+    <!-- Bottom left: the shortcuts, in a menu (shared/lab-nav: its button, or ?, opens it). -->
+    <div class="shortcuts keys-only">
+      <ul class="shortcuts-menu" id="shortcuts" aria-label="Shortcuts" hidden>
+        <li><span>Start or stop</span><kbd>Space</kbd></li>
+        <li><span>Synth or drums</span><kbd>M</kbd></li>
+        <li class="heading">Synth</li>
+        <li><span>Octave</span><kbd>Z X</kbd></li>
+        <li><span>Arp</span><kbd>Caps Lock</kbd></li>
+        <li><span>Hold</span><kbd>Tab</kbd></li>
+        <li><span>Transpose</span><kbd>`</kbd></li>
+        <li><span>Division</span><kbd>I</kbd></li>
+        <li><span>Note Length</span><kbd>← →</kbd></li>
+        <li><span>Delay</span><kbd>[ ]</kbd></li>
+        <li><span>Reverb</span><kbd>− =</kbd></li>
+        <!-- Off the menu for now (the keys still work), to revisit:
+        <li class="heading">Tunnel</li>
+        <li><span>Colour</span><kbd>4–9</kbd></li>
+        <li><span>Thickness</span><kbd>↑ ↓</kbd></li>
+        <li><span>Steer</span><kbd>Drag</kbd></li>
+        <li><span>Reset</span><kbd>0</kbd></li>
+        -->
+        <!-- Off the menu for now (the keys still work), to revisit:
+        <li class="heading">With Shift</li>
+        <li><span>Reverse</span><kbd>R</kbd></li>
+        <li><span>Light</span><kbd>H</kbd></li>
+        <li><span>Lightning</span><kbd>L</kbd></li>
+        <li><span>Exo</span><kbd>W</kbd></li>
+        <li><span>Sway</span><kbd>A</kbd></li>
+        <li><span>Wave: snake or old</span><kbd>B</kbd></li>
+        <li><span>Kick sound</span><kbd>K</kbd></li>
+        <li><span>Full screen</span><kbd>F</kbd></li>
+        <li><span>MIDI map</span><kbd>M</kbd></li>
+        -->
+      </ul>
+      <button
+        class="shortcuts-toggle"
+        id="shortcuts-toggle"
+        type="button"
+        aria-controls="shortcuts"
+        aria-expanded="false"
+      >
+        Shortcuts
+      </button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

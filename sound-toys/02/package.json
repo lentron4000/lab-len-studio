@@ -7,8 +7,8 @@
   "homepage": "https://len.studio",
   "private": true,
   "lab": {
-    "title": "Sound Toy 02",
-    "summary": "A black circle that answers the kick, ring after ring, into a tunnel.",
+    "title": "ST02",
+    "summary": "Midi mappable visual synthesizer.",
     "hidden": true
   },
   "type": "module",

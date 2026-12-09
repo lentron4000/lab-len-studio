@@ -8,8 +8,14 @@
   --muted: #8e9096;
   --line: #2a2b2e;
   --glow: rgb(222, 104, 128);
-  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* The palette's darker colour (set as it changes): a halo behind the words and controls over the
+     tunnel, so they read over either of its colours. */
+  --halo: #0c0a0d;
+  --haloed: drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 3px var(--halo))
+    drop-shadow(0 0 8px color-mix(in srgb, var(--halo) 70%, transparent));
+  --mono: 'TWKEverettMono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: 'Work Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* (Dark, unless the lab's toggle picks light: shared/theme.ts.) */
   color-scheme: dark;
 }
 html,
@@ -29,45 +35,7 @@ body {
   cursor: pointer;
 }
 
-#hint {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 120px;
-  margin: 0 auto;
-  max-width: 960px;
-  padding: 0 16px;
-  text-align: center;
-  font:
-    12px/1.5 'IBM Plex Mono',
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #8a6a70;
-  pointer-events: none;
-}
 
-#warning {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 210px;
-  margin: 0;
-  text-align: center;
-  font:
-    12px/1.5 'IBM Plex Mono',
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #c9a0a8;
-  pointer-events: none;
-}
 
 #toast {
   position: fixed;
@@ -77,7 +45,7 @@ body {
   margin: 0;
   text-align: center;
   font:
-    12px/1.5 'IBM Plex Mono',
+    12px/1.5 'TWKEverettMono',
     ui-monospace,
     SFMono-Regular,
     Menlo,
@@ -85,7 +53,7 @@ body {
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: #fff;
-  mix-blend-mode: difference;
+  filter: var(--haloed);
   pointer-events: none;
 }
 
@@ -110,15 +78,21 @@ body {
   background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0));
   pointer-events: none;
 }
+/* (Each part haloed, not the bar, whose shade would cast one too.) */
+.top > * {
+  filter: var(--haloed);
+}
 .top h1 {
   margin: 0;
   font-size: 12px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.3px;
 }
 .brand {
   display: block;
+  /* (Centred in its column, which the swatches under it make wider than it.) */
+  justify-self: center;
   height: 15px;
   color: #ffffff;
   pointer-events: auto;
@@ -136,9 +110,48 @@ body {
   .top h1 {
     white-space: nowrap;
   }
-  .top .series {
-    display: none;
-  }
+}
+/* Under the logo: the tunnel's colours, a circle each (its rings, round its dark), the one showing ringed. */
+.swatches {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: center;
+  display: flex;
+  gap: 2px;
+  pointer-events: auto;
+}
+.swatches button {
+  /* (A bigger target than the circle drawn.) */
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.swatches button::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--swatch-fill);
+  box-shadow:
+    inset 0 0 0 3px var(--swatch-ink),
+    0 0 0 1px rgba(255, 255, 255, 0.25);
+  transition: box-shadow 0.2s ease;
+}
+.swatches button:hover::before {
+  box-shadow:
+    inset 0 0 0 3px var(--swatch-ink),
+    0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+.swatches button[aria-pressed='true']::before {
+  box-shadow:
+    inset 0 0 0 3px var(--swatch-ink),
+    0 0 0 1px var(--swatch-ink),
+    0 0 0 2.5px #ffffff;
 }
 
 /* ---- The drawer's controls: MIDI, then the sound, the arp and the tunnel. */
@@ -149,8 +162,10 @@ body {
   margin-top: 0;
 }
 .midi-status {
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   margin: 0 0 12px;
-  font: 400 12px/1.45 var(--sans);
   color: var(--muted);
 }
 .midi-status.live::before {
@@ -169,15 +184,15 @@ body {
   gap: 8px;
 }
 .drawer .pill {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   min-width: 52px;
   padding: 6px 12px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   background: none;
   color: var(--ink);
-  font: 500 11px var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   cursor: pointer;
 }
 .drawer .pill:hover {
@@ -186,7 +201,7 @@ body {
 .drawer .pill.on {
   background: var(--ink);
   border-color: var(--ink);
-  color: #141516;
+  color: var(--panel);
 }
 .drawer .pill.quiet {
   color: var(--muted);
@@ -201,13 +216,15 @@ body {
   border-top: 1px solid var(--line);
 }
 .control {
+  font: var(--name-font);
+  text-transform: uppercase;
+  letter-spacing: var(--name-spacing);
   display: grid;
   grid-template-columns: 82px 1fr auto;
   align-items: center;
   gap: 12px;
   min-height: 40px;
   border-bottom: 1px solid var(--line);
-  font: 500 13px var(--sans);
 }
 .control .pill {
   justify-self: start;
@@ -218,8 +235,10 @@ body {
   accent-color: var(--ink);
 }
 .control .badge {
+  font: var(--hint-font);
+  text-transform: none;
+  letter-spacing: 0;
   min-width: 0;
-  font: 400 10px var(--mono);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -246,9 +265,16 @@ body {
 
 /* ---- The keybed: a slim strip of hairline keys along the bottom. They light as they're held and glow,
    in the rings' colour, as they sound. */
+/* The keyboard, its synth and drum icons and its play and tempo, centred as one: the keyboard 10px left of
+   the middle (its 32px of icons on the left, its 52px of play and tempo on the right). */
+:root {
+  --deck-shift: 10px;
+  /* The row under the keys (20px, and 8px above it): what the keys and play rise by. */
+  --deck-lift: 28px;
+}
 #keybed {
   position: fixed;
-  left: 50%;
+  left: calc(50% - var(--deck-shift));
   bottom: max(18px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: min(520px, calc(100vw - 32px));
@@ -256,28 +282,45 @@ body {
   -webkit-user-select: none;
   touch-action: none;
 }
+/* Under the keys: the octave between its keys on the left, the effects on the right (the row kept in drum
+   mode, so nothing moves). */
+#keybed .legend.under {
+  position: static;
+  justify-content: space-between;
+  height: 20px;
+  margin-top: 8px;
+}
 #keybed .keys {
   position: relative;
   height: 44px;
   display: flex;
   gap: 3px;
 }
-/* The arp, above the keys: a small light and its name, lit while it's on. */
-#keybed .arp {
+/* The arp and Hold, above the keys: each a small light and its name, lit while it's on. */
+#keybed .lamps {
+  filter: var(--haloed);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 8px;
+}
+#keybed .lamp,
+.side .lamp {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 8px;
+  margin: 0;
   padding: 2px 0;
   border: 0;
   background: none;
-  color: rgba(255, 255, 255, 0.4);
-  font: 500 9px/1 var(--mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
   cursor: pointer;
 }
-#keybed .arp::before {
+#keybed .lamp::before,
+.side .lamp::before {
   content: '';
   width: 6px;
   height: 6px;
@@ -289,26 +332,79 @@ body {
     box-shadow 0.2s,
     border-color 0.2s;
 }
-#keybed .arp:hover {
+/* The time division, top right. */
+#keybed .division {
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+}
+#keybed .clear {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* The arp's divisions: all of them, after their name, the one it's on lit (dimmer while the arp's off). */
+#keybed .divisions {
+  margin-left: auto;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+#keybed .divisions[hidden] {
+  display: none;
+}
+#keybed .divisions .name {
+  font: var(--control-font);
+  color: rgba(255, 255, 255, 0.45);
+}
+#keybed .divisions .division {
+  margin-left: 0;
+  color: rgba(255, 255, 255, 0.35);
+}
+#keybed .divisions .division.on {
   color: rgba(255, 255, 255, 0.7);
 }
-#keybed .arp.on {
+#keybed .divisions.arp-on .division.on {
   color: #fff;
 }
-#keybed .arp.on::before {
+#keybed .division:hover {
+  color: rgba(255, 255, 255, 0.8);
+}
+#keybed .lamp:hover,
+.side .lamp:hover {
+  color: rgba(255, 255, 255, 0.7);
+}
+#keybed .lamp.on,
+.side .lamp.on {
+  color: #fff;
+}
+#keybed .lamp.on::before,
+.side .lamp.on::before {
   border-color: var(--glow);
   background: var(--glow);
   box-shadow: 0 0 8px var(--glow);
 }
 #keybed .key {
+  font: var(--hint-font);
+  text-transform: none;
+  letter-spacing: 0;
   box-sizing: border-box;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding-bottom: 4px;
   border-radius: 4px;
-  font: 400 9px/1 var(--mono);
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.6);
+  text-shadow:
+    0 0 2px var(--halo),
+    0 0 4px var(--halo);
   cursor: pointer;
   transition:
     background 0.4s ease-out,
@@ -317,8 +413,9 @@ body {
 }
 #keybed .white {
   flex: 1;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  /* (Backed in the halo's colour, so the keys and their letters show over a bright ring.) */
+  background: color-mix(in srgb, var(--halo) 45%, transparent);
 }
 #keybed .black {
   position: absolute;
@@ -329,7 +426,12 @@ body {
   transform: translateX(calc(-50% - 1.5px));
   border: 1px solid rgba(255, 255, 255, 0.16);
   /* (As the white keys look, but solid, so their edges don't show through.) */
-  background: rgb(19, 17, 20);
+  background: color-mix(in srgb, var(--halo) 92%, white);
+}
+/* Transpose's root: where the pattern started, faintly lit. */
+#keybed .key.root {
+  border-color: color-mix(in srgb, var(--glow) 45%, rgba(255, 255, 255, 0.16));
+  background: color-mix(in srgb, var(--glow) 12%, transparent);
 }
 #keybed .key.down {
   border-color: color-mix(in srgb, var(--glow) 80%, white);
@@ -339,7 +441,9 @@ body {
 #keybed .key.sound {
   border-color: color-mix(in srgb, var(--glow) 50%, white);
   background: var(--glow);
-  color: #fff;
+  /* (In the halo's colour: the lit key may be as light as white.) */
+  color: var(--halo);
+  text-shadow: none;
   box-shadow:
     0 0 12px var(--glow),
     0 0 32px color-mix(in srgb, var(--glow) 55%, transparent);
@@ -347,68 +451,65 @@ body {
 }
 
 /* Start and stop, top right. */
-.go {
-  justify-self: end;
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 999px;
-  background: none;
-  color: var(--ink);
-  font: 500 11px/1 var(--mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.go:hover {
-  border-color: rgba(255, 255, 255, 0.6);
+/* Over an open drawer (light or dark with the system), in the drawer's ink, without the tunnel's halo. */
+.drawer-open .top .title,
+.panel-open .tools {
+  filter: none;
 }
 /* A play triangle, or a stop square. */
 .go::before {
   content: '';
   width: 0;
   height: 0;
+  margin-left: 2px;
   border-style: solid;
-  border-width: 4.5px 0 4.5px 8px;
+  border-width: 6px 0 6px 10px;
   border-color: transparent transparent transparent currentColor;
 }
 .go.on::before {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
+  margin-left: 0;
   border: 0;
+  border-radius: 1px;
   background: currentColor;
 }
 
-/* Bottom left: the octave, between its keys. */
-#octave {
+/* Bottom left, the octave between its keys; bottom right, the delay and the reverb. */
+.legend {
+  font: var(--name-font);
+  text-transform: uppercase;
+  letter-spacing: var(--name-spacing);
+  filter: var(--haloed);
   position: fixed;
-  left: 16px;
   bottom: max(18px, env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   gap: 8px;
-  font: 500 10px/1 var(--mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.4);
+  font: 500 9px/1 var(--mono); /* (as the arp's and Hold's) */
+  color: rgba(255, 255, 255, 0.6);
   user-select: none;
   -webkit-user-select: none;
 }
-#octave .value {
+.legend .value {
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   min-width: 2ch;
   text-align: center;
   color: #fff;
 }
-#octave .step {
+.legend .step {
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
 }
-#octave kbd {
+.legend kbd {
+  font: var(--hint-font);
+  text-transform: none;
+  letter-spacing: 0;
   display: inline-grid;
   place-items: center;
   width: 20px;
@@ -416,13 +517,221 @@ body {
   box-sizing: border-box;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 4px;
-  font: 400 9px/1 var(--mono);
   color: rgba(255, 255, 255, 0.55);
   transition:
     border-color 0.2s,
     color 0.2s;
 }
-#octave .step:hover kbd {
+.legend .step:hover kbd {
   border-color: rgba(255, 255, 255, 0.5);
   color: #fff;
+}
+/* Under the sounds: the note length. */
+#room {
+  position: static;
+  margin-top: 12px;
+}
+.legend .pair[hidden] {
+  display: none;
+}
+.legend .pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Left, centred: the sounds, each a light and its name, the one playing lit. */
+/* (And the drums there, in drum mode; on the right, the waveform, its lights on the outside edge.) */
+.side {
+  filter: var(--haloed);
+  position: fixed;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#waves {
+  left: auto;
+  right: 16px;
+  align-items: flex-end;
+}
+#waves .lamp {
+  flex-direction: row-reverse;
+}
+.side[hidden],
+#keybed [hidden] {
+  display: none !important;
+}
+
+/* Drum mode: the drums along the lamps' row. */
+#keybed .voices {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Synth or drums: two icons stacked just left of the keys (the one playing lit). */
+#keybed .modes {
+  position: absolute;
+  right: calc(100% + 12px);
+  bottom: var(--deck-lift); /* (level with the keys, over the octave's row) */
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  filter: var(--haloed);
+}
+#keybed .mode-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+#keybed .mode-icon svg {
+  width: 16px;
+  height: 16px;
+}
+#keybed .mode-icon:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+#keybed .mode-icon.on {
+  color: var(--glow);
+}
+
+/* Drum mode: the sixteen steps, in fours, where the keys were. */
+#keybed .steps {
+  height: 44px;
+  display: flex;
+  gap: 3px;
+  touch-action: none;
+  user-select: none;
+}
+#keybed .step-key {
+  font: var(--hint-font);
+  text-transform: none;
+  letter-spacing: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 0 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--halo) 45%, transparent);
+  color: rgba(255, 255, 255, 0.6);
+  text-shadow:
+    0 0 2px var(--halo),
+    0 0 4px var(--halo);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.3s ease-out;
+}
+/* A gap after every fourth: the beats. */
+#keybed .step-key:nth-child(4n):not(:last-child) {
+  margin-right: 6px;
+}
+/* The first of each four (the beats): a very faint fill, to count by. */
+#keybed .step-key:nth-child(4n + 1) {
+  background: color-mix(in srgb, white 7%, color-mix(in srgb, var(--halo) 45%, transparent));
+}
+#keybed .step-key:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+/* Another drum plays here: a faint mark. */
+#keybed .step-key.busy {
+  border-color: color-mix(in srgb, var(--glow) 40%, rgba(255, 255, 255, 0.22));
+}
+#keybed .step-key.on {
+  border-color: color-mix(in srgb, var(--glow) 50%, white);
+  background: var(--glow);
+  color: var(--halo);
+  text-shadow: none;
+}
+/* The step playing. */
+#keybed .step-key.now {
+  border-color: #fff;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 70%, transparent);
+}
+/* Start and stop (Space): an icon, as the synth's and the drums' are on the keyboard's left, here on its
+   right (it's 520px wide, centred), level with the top of its keys, as the synth's is; the tempo under it,
+   at their feet. A play triangle, or a stop square, lit while it runs. */
+.go {
+  position: fixed;
+  z-index: 2;
+  left: calc(50% - var(--deck-shift) + min(260px, 50vw - 16px) + 12px);
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--deck-lift) + 24px);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.45);
+  filter: var(--haloed);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.go:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+.go.on {
+  color: var(--glow);
+}
+.bpm {
+  position: fixed;
+  z-index: 2;
+  left: calc(50% - var(--deck-shift) + min(260px, 50vw - 16px) + 12px);
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--deck-lift));
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  font: 500 9px/1 var(--mono); /* (as the legend's names) */
+  text-transform: uppercase;
+  letter-spacing: var(--name-spacing);
+  color: rgba(255, 255, 255, 0.6);
+  filter: var(--haloed);
+  user-select: none;
+}
+.bpm .value {
+  font: var(--value-font);
+  letter-spacing: 0;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+/* The effects: under the keys, on the right, each as the octave. */
+#fx {
+  display: flex;
+  gap: 18px;
+  margin-left: auto; /* (on the right still in drum mode, the octave gone) */
+}
+
+/* Controls and Shortcuts fade when the pointer rests, as Sound Toy 01's (src/main.ts: buttons-up); not
+   while their panel or menu is open, or they hold the focus. */
+.controls-toggle,
+.shortcuts {
+  transition: opacity 0.4s ease;
+}
+body:not(.buttons-up, .panel-open) .controls-toggle:not(:focus-visible),
+body:not(.buttons-up) .shortcuts:not(:has([aria-expanded='true'])):not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
 }

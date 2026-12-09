@@ -9,21 +9,26 @@ import type { Synth } from './synth';
  * rings; otherwise it keeps its own, from the first note.
  */
 
-export const MODES = ['up', 'down', 'up-down', 'random'] as const;
+/** The patterns: first, the order the keys went down in (as Ableton's Play Order); then by pitch. */
+export const MODES = ['order', 'up', 'down', 'up-down', 'random'] as const;
 export type Mode = (typeof MODES)[number];
 
-/** Rates: how many notes a beat, and what to call it. */
+/** Rates, slowest first: how many notes a beat, and what to call it. */
 export const RATES = [
-  { perBeat: 4, name: '1/16' },
+  { perBeat: 1, name: '1/4' },
   { perBeat: 2, name: '1/8' },
   { perBeat: 3, name: '1/8T' },
+  { perBeat: 4, name: '1/16' },
 ] as const;
+/** The rate it starts on: eighths. */
+export const START_RATE = 1;
 
 /** How much of each step a note lasts. */
 const GATE = 0.5;
 
-/** The note the arp plays at step `i` of the pattern, from `notes` (in any order). */
+/** The note the arp plays at step `i` of the pattern, from `notes` (in the order the keys went down). */
 export function arpNote(notes: readonly number[], mode: Mode, i: number, random: () => number = Math.random): number {
+  if (mode === 'order') return notes[i % notes.length];
   const s = [...notes].sort((a, b) => a - b);
   const n = s.length;
   if (mode === 'down') return s[n - 1 - (i % n)];
@@ -39,14 +44,16 @@ export function arpNote(notes: readonly number[], mode: Mode, i: number, random:
 
 export class Arp {
   on = false;
-  mode: Mode = 'up';
-  rate = 0;
+  mode: Mode = 'order';
+  rate = START_RATE;
   private timer = 0;
   /** Scheduled up to here (0 while idle). */
   private until = 0;
   /** Its own grid, when the tunnel isn't keeping one. */
   private anchor = 0;
   private step = 0;
+  /** Hears each note it plays, and when (on the audio clock). */
+  onNote: (midi: number, t: number, velocity: number) => void = () => {};
 
   constructor(
     private readonly ctx: AudioContext,
@@ -90,7 +97,9 @@ export class Arp {
     const origin = this.grid() ?? this.anchor;
     const until = now + AHEAD;
     for (const t of beatsBetween(origin, length, this.until, until)) {
-      this.synth.play(arpNote(notes, this.mode, this.step++), t, this.velocity());
+      const midi = arpNote(notes, this.mode, this.step++);
+      this.synth.play(midi, t, this.velocity());
+      this.onNote(midi, t, this.velocity());
       this.synth.release(t + length * GATE);
     }
     this.until = Math.max(this.until, until);

@@ -5,6 +5,10 @@ const run = (notes: number[], mode: Parameters<typeof arpNote>[1], steps: number
   Array.from({ length: steps }, (_, i) => arpNote(notes, mode, i));
 
 describe('arpNote', () => {
+  it('plays the keys in the order they went down, by default', () => {
+    expect(run([64, 60, 67], 'order', 6)).toEqual([64, 60, 67, 64, 60, 67]);
+  });
+
   it('plays up and down by pitch, whatever order the keys went down in', () => {
     expect(run([64, 60, 67], 'up', 6)).toEqual([60, 64, 67, 60, 64, 67]);
     expect(run([64, 60, 67], 'down', 4)).toEqual([67, 64, 60, 67]);

@@ -116,3 +116,40 @@ describe('filling between kicks', () => {
     for (let i = 1; i < rings.length; i++) expect(rings[i].near - rings[i - 1].far).toBeCloseTo(BAND, 1);
   });
 });
+
+describe('firing rings', () => {
+  it('lays a ring per note, however close together, never merging', () => {
+    const t = new Tunnel();
+    for (let i = 0; i < 12; i++) {
+      const now = i * 0.06; // quicker than the bands are long
+      t.fire(now, BAND);
+      t.rings(now, R0, Infinity);
+    }
+    const rings = t.rings(3, R0, Infinity);
+    expect(rings.length).toBe(12);
+    for (let i = 1; i < rings.length; i++) expect(rings[i].near).toBeGreaterThan(rings[i - 1].far);
+  });
+
+  it('slots in among rings a kick laid a moment ahead', () => {
+    const t = new Tunnel();
+    t.kick(0.1, BAND);
+    t.fire(0, BAND / 4);
+    const rings = t.rings(2, R0, Infinity);
+    expect(rings.length).toBe(2);
+    expect(rings[1].near).toBeGreaterThan(rings[0].far);
+  });
+});
+
+describe('echo', () => {
+  it('a broken ring after the ring before it, without cutting it short', () => {
+    const t = new Tunnel();
+    t.fire(0, BAND);
+    t.echo(0.05, BAND / 2, 0.3);
+    const rings = t.rings(2, 100, Infinity);
+    expect(rings.length).toBe(2);
+    expect(rings[0].far - rings[0].near).toBeCloseTo(BAND);
+    expect(rings[0].gap).toBe(0);
+    expect(rings[1].gap).toBe(0.3);
+    expect(rings[1].near).toBeGreaterThan(rings[0].far);
+  });
+});

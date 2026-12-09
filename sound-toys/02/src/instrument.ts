@@ -1,15 +1,16 @@
 // Sound Toy — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
 // SPDX-License-Identifier: MIT.
-import { Arp, MODES, RATES } from './arp';
+import { Arp, MODES, RATES, START_RATE } from './arp';
 import { audio, setVolume, volume } from './audio';
-import { PRESETS, Synth, type Preset } from './synth';
+import { PRESETS, Synth, WAVES, type Preset } from './synth';
 
 /**
  * The instrument: the synth, its arpeggiator and Hold, and everything about how it's played: the sound
  * and its settings, the octave and velocity the computer keys play at. The computer keys, a MIDI
  * controller and the drawer's controls all play it the same way.
  *
- * It sounds only while the tunnel runs: stopped, it falls silent (Hold keeps its notes for the start).
+ * The keys play whenever they're pressed, and so does the arp, on its own time while the tunnel's stopped.
+ * The arp with Hold is a start: it starts the tunnel, and plays on its beat. Stopped, Hold's notes wait.
  */
 
 /** Middle C: C3, as Ableton names it. */
@@ -27,6 +28,13 @@ export interface Param {
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+/**
+ * How long the notes ring (← and →), 0 to 1 (0 to 10 on screen): at the middle, the sound's decay and release
+ * as it was made; down to a quarter as long at 0, up to four times at 1. The filter's decay and release
+ * stretch with the amp's, so a pluck stays a pluck, only shorter or longer.
+ */
+const LENGTH_RANGE = 4;
+const lengthFactor = (length: number) => LENGTH_RANGE ** ((length - 0.5) * 2);
 /** A range that's even in octaves (or any ratio), from `lo` to `hi`. */
 const ratio = (lo: number, hi: number) => ({
   to: (x: number) => clamp01(Math.log(x / lo) / Math.log(hi / lo)),
@@ -59,22 +67,37 @@ export class Instrument {
   octave = 0;
   private velocityStep = 4;
   presetIndex = 0;
-  /** The sound as it is now: the preset, as the knobs have turned it. */
-  sound: Preset = { ...PRESETS[0] };
-  arpOn = false;
+  /** The waveform every sound plays on (WAVES): sine to begin with. */
+  waveIndex = 0;
+  /** Drum mode: the keys play the drums, and edit their sequencer, rather than the synth. */
+  drumMode = false;
+  /** The sound as it is now: the preset, as the knobs have turned it, on the waveform chosen. */
+  sound: Preset = this.onWave({ ...PRESETS[0], delay: 0, reverb: 0 });
+  arpOn = true;
   mode = 0;
-  rate = 0;
+  rate = START_RATE;
   hold = false;
-  /** Whether the tunnel is running (it sounds only then). */
+  /** Whether the tunnel is running (Hold's notes play only then). */
   private running = false;
   /** The keys down (computer keys, MIDI keys, pointers), in the order pressed, and the note each started. */
-  private pressed: { id: string; midi: number }[] = [];
+  private pressed: { id: string; midi: number; shifts?: boolean }[] = [];
   /** The notes Hold is keeping. */
   private latched: number[] = [];
+  /**
+   * Transpose: while it's on, a key moves the arp's pattern (its first note, the root) to start there,
+   * rather than joining it. `root` is where the pattern started, `offset` how far it's been moved.
+   */
+  transpose = false;
+  root: number | null = null;
+  private offset = 0;
   sounding: number | null = null;
   private synth: Synth | null = null;
   private arp: Arp | null = null;
   private readonly listeners = new Set<() => void>();
+  /** Hears each note as it's played (a key, or the arp), and when, on the audio clock. */
+  onNote: (midi: number, t: number, velocity: number) => void = () => {};
+  /** Asked to start the tunnel: a note played with the arp on, while it's stopped. */
+  onStart: () => void = () => {};
 
   constructor(
     /** The tunnel's beat grid while it runs, else null. */
@@ -104,20 +127,28 @@ export class Instrument {
 
   /** The notes held (or kept by Hold), to light. */
   held(): Set<number> {
-    return new Set([...this.pressed.map((p) => p.midi), ...(this.hold ? this.latched : [])]);
+    return new Set([...this.pressed.map((p) => p.midi), ...(this.hold ? this.notes() : [])]);
   }
 
-  /** The sound, made on first use (a browser lets sound start only on a key or a tap). */
-  private ensure(): { synth: Synth; arp: Arp } {
+  /** The sound: made as the page loads (to be ready for the first key), and woken on each use. */
+  ensure(): { synth: Synth; arp: Arp } {
+    const a = audio(); // (and wakes it, on the first key)
     if (!this.synth || !this.arp) {
-      const a = audio();
       const synth = new Synth(a);
       synth.preset = this.sound;
       synth.onSound = (midi) => {
         this.sounding = midi;
         this.changed();
       };
-      const arp = new Arp(a.ctx, synth, () => (this.running ? this.notes() : []), () => this.velocity, this.grid);
+      // Running, it plays the keys down or Hold's; stopped, only the keys down (Hold's wait for the start).
+      const arp = new Arp(
+        a.ctx,
+        synth,
+        () => (this.running ? this.notes() : this.hold ? [] : this.notes()),
+        () => this.velocity,
+        this.grid,
+      );
+      arp.onNote = (midi, t, v) => this.onNote(midi, t, v);
       arp.mode = MODES[this.mode];
       arp.rate = this.rate;
       if (this.arpOn) arp.start();
@@ -129,7 +160,12 @@ export class Instrument {
 
   /** The notes the arp plays: those held, or Hold's. */
   private notes(): number[] {
-    return this.hold ? this.latched : [...new Set(this.pressed.map((p) => p.midi))];
+    return this.pattern().map((n) => n + this.offset);
+  }
+
+  /** The pattern, as played (before Transpose moves it). */
+  private pattern(): number[] {
+    return this.hold ? this.latched : [...new Set(this.pressed.filter((p) => !p.shifts).map((p) => p.midi))];
   }
 
   /** The tunnel started or stopped: the sound with it. */
@@ -137,21 +173,41 @@ export class Instrument {
     this.running = on;
     if (!this.synth || !this.arp) return;
     if (on) this.arp.tick();
-    else this.synth.release(this.synth.now());
+    else if (this.arpOn) this.synth.release(this.synth.now());
   }
 
   noteDown(id: string, midi: number, velocity = this.velocity): void {
     if (this.pressed.some((p) => p.id === id)) return;
     const { synth, arp } = this.ensure();
+    // Transpose: the key moves the pattern there (its root to this note) and stays out of it.
+    if (this.transpose && this.arpOn && this.root !== null && this.pattern().length) {
+      this.pressed.push({ id, midi, shifts: true });
+      this.offset = midi - this.root;
+      this.changed();
+      return;
+    }
     const fresh = this.pressed.length === 0;
     this.pressed.push({ id, midi });
     if (this.hold) {
       // A new chord (from no keys down) replaces what Hold was keeping; added keys join it.
-      if (fresh) this.latched = [midi];
+      if (fresh) {
+        this.latched = [midi];
+        this.offset = 0;
+        if (this.transpose) this.root = midi;
+      }
       else if (!this.latched.includes(midi)) this.latched.push(midi);
     }
-    if (this.arpOn) arp.tick();
-    else if (this.running) synth.play(midi, synth.now(), velocity, !fresh);
+    // (Transpose on with nothing to move yet: this note is where the pattern starts.)
+    if (this.transpose && this.root === null) this.root = midi;
+    if (this.arpOn) {
+      // The arp with Hold: a note starts it all.
+      if (this.hold && !this.running) this.onStart();
+      arp.tick();
+    } else {
+      const t = synth.now();
+      synth.play(midi, t, velocity, !fresh);
+      this.onNote(midi, t, velocity);
+    }
     this.changed();
   }
 
@@ -160,7 +216,7 @@ export class Instrument {
     if (i < 0) return;
     this.pressed.splice(i, 1);
     const { synth } = this.ensure();
-    if (!this.arpOn && !this.hold && this.running) {
+    if (!this.arpOn && !this.hold) {
       const last = this.pressed[this.pressed.length - 1];
       // Back to the key still down, legato; or let go.
       if (last) {
@@ -178,11 +234,22 @@ export class Instrument {
   setHold(on: boolean): void {
     if (on === this.hold) return;
     this.hold = on;
-    if (on) this.latched = [...new Set(this.pressed.map((p) => p.midi))];
+    if (on) {
+      this.latched = [...new Set(this.pressed.map((p) => p.midi))];
+      // Hold, with the arp playing keys down: that's a start too.
+      if (this.arpOn && this.latched.length && !this.running) this.onStart();
+    }
     else {
       this.latched = [];
       if (this.synth && !this.arpOn && !this.pressed.length) this.synth.release(this.synth.now());
     }
+    this.changed();
+  }
+
+  setTranspose(on: boolean): void {
+    this.transpose = on;
+    this.offset = 0;
+    this.root = on ? (this.pattern()[0] ?? null) : null;
     this.changed();
   }
 
@@ -196,7 +263,7 @@ export class Instrument {
       arp.stop();
       // Back to playing the key still down, if there is one.
       const last = this.hold ? this.latched[this.latched.length - 1] : this.pressed[this.pressed.length - 1]?.midi;
-      if (last !== undefined && this.running) synth.play(last, synth.now() + 0.01, this.velocity);
+      if (last !== undefined) synth.play(last, synth.now() + 0.01, this.velocity);
     }
     this.changed();
   }
@@ -208,7 +275,12 @@ export class Instrument {
   }
 
   stepRate(): void {
-    this.rate = (this.rate + 1) % RATES.length;
+    this.setRate((this.rate + 1) % RATES.length);
+  }
+
+  /** The arp's time division, by its place in RATES. */
+  setRate(i: number): void {
+    this.rate = i;
     if (this.arp) this.arp.rate = this.rate;
     this.changed();
   }
@@ -223,23 +295,72 @@ export class Instrument {
     this.changed();
   }
 
-  /** Another sound: the preset as it was made (the knobs' changes to the last one are let go). */
+  /** Another sound: the preset as it was made (the knobs' changes to the last one are let go, but for the delay and reverb). */
   stepPreset(by: number): void {
-    this.presetIndex = (this.presetIndex + by + PRESETS.length) % PRESETS.length;
-    this.sound = { ...PRESETS[this.presetIndex] };
+    this.setPreset(this.presetIndex + by);
+  }
+
+  setPreset(index: number): void {
+    this.presetIndex = (index + PRESETS.length) % PRESETS.length;
+    // (The delay and reverb stay as they're set: they're the room, not the sound; and so does the length.)
+    this.sound = this.onWave({ ...PRESETS[this.presetIndex], delay: this.sound.delay, reverb: this.sound.reverb });
+    this.lengthen(this.sound);
     if (this.synth) this.synth.preset = this.sound;
+    this.changed();
+  }
+
+  /** The waveform: every sound's oscillators take it (the sub keeps its own). */
+  setWave(index: number): void {
+    this.waveIndex = ((index % WAVES.length) + WAVES.length) % WAVES.length;
+    this.sound = this.onWave(this.sound);
+    if (this.synth) this.synth.preset = this.sound;
+    this.changed();
+  }
+
+  get waveName(): string {
+    return WAVES[this.waveIndex].name;
+  }
+
+  /** How long the notes ring: 0 to 1, the middle as the sound was made. */
+  length = 0.5;
+
+  /** The decay and release, from the sound as it was made, stretched to the length. */
+  private lengthen(p: Preset): void {
+    const made = PRESETS[this.presetIndex];
+    const f = lengthFactor(this.length);
+    p.aD = made.aD * f;
+    p.aR = made.aR * f;
+    p.fD = made.fD * f;
+    p.fR = made.fR * f;
+  }
+
+  /** A sound on the waveform chosen. */
+  private onWave(p: Preset): Preset {
+    const type = WAVES[this.waveIndex ?? 0].type;
+    return { ...p, wave1: type, wave2: type };
+  }
+
+  setDrumMode(on: boolean): void {
+    if (on === this.drumMode) return;
+    this.allUp();
+    this.drumMode = on;
     this.changed();
   }
 
   param(id: string): number {
     if (id === 'volume') return volume();
+    if (id === 'length') return this.length;
     const p = PARAMS.find((q) => q.id === id);
     return p ? clamp01(p.get(this.sound)) : 0;
   }
 
   setParam(id: string, v: number): void {
     if (id === 'volume') setVolume(v);
-    else {
+    else if (id === 'length') {
+      this.length = clamp01(v);
+      this.lengthen(this.sound);
+      if (this.synth) this.synth.preset = this.sound;
+    } else {
       const p = PARAMS.find((q) => q.id === id);
       if (!p) return;
       p.set(this.sound, clamp01(v));

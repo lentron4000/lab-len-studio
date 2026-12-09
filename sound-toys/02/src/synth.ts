@@ -44,6 +44,13 @@ export interface Preset {
   level: number;
 }
 
+/** The waveforms the oscillators can take, chosen on the right: every sound plays on the one chosen. */
+export const WAVES: { type: OscillatorType; name: string }[] = [
+  { type: 'sine', name: 'Sine' },
+  { type: 'square', name: 'Square' },
+  { type: 'sawtooth', name: 'Saw' },
+];
+
 export const PRESETS: Preset[] = [
   {
     name: 'Acid',
@@ -264,7 +271,8 @@ export class Synth {
     for (const f of this.filters) glide(f.frequency, p.cutoff);
     glide(this.filters[0].Q, p.res);
     glide(this.delaySend.gain, p.delay);
-    glide(this.reverbSend.gain, p.reverb);
+    // (Gentle low down, a wash by the top: 10 is drenched.)
+    glide(this.reverbSend.gain, 2.2 * p.reverb ** 1.6);
   }
 
   /**

@@ -36,6 +36,8 @@ export interface Ring {
   far: number;
   /** Which kick laid it (0 for the first), so a ring keeps its place in any pattern as it travels. */
   n: number;
+  /** An echo's: how much of the way round it's broken (0, whole: a note's or a kick's). */
+  gap: number;
 }
 
 /** How long the tunnel takes to turn round when reversed, in seconds: slowing to a stop, then speeding up the other way. */
@@ -46,7 +48,7 @@ export class Tunnel {
    * Each band, nearest first: its near edge, as a distance along the tunnel, and its length (set as it was
    * laid).
    */
-  private bands: { s: number; length: number }[] = [];
+  private bands: { s: number; length: number; gap?: number }[] = [];
   /** The kick number of the first band still in `bands`. */
   private first = 0;
   /** Where the camera is along the tunnel, as of time `at`, and how fast it's going (1 forwards, −1 back). */
@@ -130,6 +132,58 @@ export class Tunnel {
   }
 
   /**
+   * A ring fired at time `t` (a note), `length` long, at the end being built. Unlike a kick's, it's laid
+   * however soon after the last: where that one still runs on past it (out beyond the vanishing point,
+   * unseen), it's cut short, to leave a gap as long as what's left of it. So notes in quick succession
+   * come out as thinner rings, closer together, and never merge.
+   */
+  fire(t: number, length: number): void {
+    if (this.forwards(t)) {
+      const s = this.camera(t) + FAR;
+      // In order among the bands (a kick's may already be laid a moment ahead).
+      let i = this.bands.length;
+      while (i > 0 && this.bands[i - 1].s > s) i--;
+      const prev = this.bands[i - 1];
+      const next = this.bands[i];
+      if (prev && s - prev.s < 0.004) return; // all but on top of the last
+      if (prev && prev.s + prev.length > (s + prev.s) / 2) prev.length = (s - prev.s) / 2;
+      const l = next ? Math.min(length, (next.s - s) / 2) : length;
+      this.bands.splice(i, 0, { s, length: l });
+    } else {
+      const first = this.bands[0];
+      const end = this.camera(t) - 0.001;
+      const room = first ? first.s - end : Infinity;
+      if (room <= 0.002) return;
+      const l = Math.min(length, room / 2);
+      this.bands.unshift({ s: end - l, length: l });
+      this.first--;
+    }
+  }
+
+  /**
+   * An echo of a ring, at time `t`: `length` long at most, broken (`gap` of the way round open). Unlike a
+   * note's, it gives way: it never cuts short the ring before it, but fits into the gap after it, leaving
+   * a little gap either side; with no room, it isn't laid. (A note fired after it may cut it short.)
+   */
+  echo(t: number, length: number, gap: number): void {
+    if (!this.forwards(t)) {
+      this.fire(t, length);
+      if (this.bands[0]) this.bands[0].gap = gap;
+      return;
+    }
+    const space = 0.15 * BAND;
+    let s = this.camera(t) + FAR;
+    let i = this.bands.length;
+    while (i > 0 && this.bands[i - 1].s > s) i--;
+    const prev = this.bands[i - 1];
+    const next = this.bands[i];
+    if (prev) s = Math.max(s, prev.s + prev.length + space);
+    const l = Math.min(length, next ? next.s - space - s : length);
+    if (l < 0.004) return;
+    this.bands.splice(i, 0, { s, length: l, gap });
+  }
+
+  /**
    * Keeps laying bands `length` long at the end being built, up to time `t`, each a gap (BAND) on from the
    * last, so however thin the bands are the gaps between them stay the same and the speed doesn't change:
    * at full thickness that's a band a beat, on the kick; at the thinnest, two (on the eighths). If the end
@@ -177,7 +231,7 @@ export class Tunnel {
 
     const out: Ring[] = [];
     for (let i = 0; i < this.bands.length; i++) {
-      const { s, length } = this.bands[i];
+      const { s, length, gap = 0 } = this.bands[i];
       const near = s - c;
       if (near >= FAR) continue; // not out of the vanishing point yet, or gone back into it
       if (near + length <= 0) continue; // behind you
@@ -188,6 +242,7 @@ export class Tunnel {
         near: Math.max(near, 0),
         far,
         n: this.first + i,
+        gap,
       });
     }
     return out;

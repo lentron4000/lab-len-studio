@@ -1,22 +1,27 @@
 // Sound Toy — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
 // SPDX-License-Identifier: MIT.
-import { BEAT, Kick } from './kick';
+import { BEAT, BPM, Kick } from './kick';
 import { Keybed } from './keybed';
 import { Instrument, PARAMS } from './instrument';
 import { Midi } from './midi';
 import { Panel } from './panel';
 import type { Control } from './controls';
+import '../../../shared/fonts.css';
+import '../../../shared/controls.css';
 import '../../../shared/lab-nav.css';
-import { loadManifest, locate, renderLevel, type Level } from '../../../shared/lab-nav';
+import { attachDrawers } from '../../../shared/lab-nav';
 import { bend, sideways } from './path';
 import { MORPH, Morph, NEAREST, RIB, SAMPLES, SHAPES, squareFor } from './shapes';
 import { BAND, FAR, PER_BEAT, Tunnel, Wall, project } from './tunnel';
+import { wake } from './audio';
+import { Echoes } from './echoes';
+import { DrumMachine } from './drum-machine';
+import type { Voice } from './engine/drums';
+import { WAVES } from './synth';
 import { STRIKE, flicker, strike, type Fork, type Strike } from './lightning';
 import './styles.css';
 
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
-const hint = document.getElementById('hint') as HTMLElement;
-const warning = document.getElementById('warning') as HTMLElement;
 const toast = document.getElementById('toast') as HTMLElement;
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let toastTimer = 0;
@@ -35,7 +40,7 @@ const SCALE = 0.21;
 const SOLID = true;
 /**
  * How thick the rings are, set with ↑ and ↓: five steps, as a share of the full band (half the beat's length
- * along the tunnel). Step 1 is no length at all: just the ring's outline, as thin as the wires. Like a
+ * along the tunnel). Step 1 is no length at all: just the ring's outline, a line. Like a
  * shape, a new thickness is laid with each ring as it comes out of the vanishing point, easing in over a
  * morph's four beats, so it flows down the tunnel.
  */
@@ -84,37 +89,36 @@ const mix = (a: RGB, b: RGB, k: number): RGB => [
 let blend = { start: -Infinity, ink: rgb(PALETTES[0].ink), fill: rgb(PALETTES[0].fill) };
 let shown = { ink: blend.ink, fill: blend.fill };
 
-/**
- * The strobe, on S (off to start: it flashes hard): the two colours swap on every beat, every eighth or
- * every sixteenth, locked to the kick.
- */
-const STROBES = [0, 1, 2, 4]; // swaps a beat: off, beats, eighths, sixteenths
-let strobe = 0;
 /** Whether the tunnel sweeps left and right round bends (src/path.ts). Parked: it runs straight. */
 const BENDS = false;
 /** A bar, in seconds. */
 const BAR = 4 * BEAT;
-/**
- * The speeds the tunnel turns at, set with the arrow keys: in five even steps either way, up to one turn every
- * 4 bars. Level 0 holds still; positive is clockwise.
- */
-const TURN_LEVELS = 5;
-const FASTEST_TURN = 4 * BAR;
-const turnSpeed = (level: number): number => (level / TURN_LEVELS) * ((2 * Math.PI) / FASTEST_TURN);
 /** How quickly the turn eases to a new speed (per second; about a quarter of a second to get most of the way). */
 const EASE = 8;
 
 const tunnel = new Tunnel();
+/** The delay's repeats, as rings, waiting for when they're heard. Parked (off) for now. */
+const ECHO_RINGS = false;
+const echoes = new Echoes();
 /** Kicks since the start, for the lightning on every other one. */
 let kicks = 0;
-/** Whether lightning strikes on the beat (L), and whether the wire lines show (W). */
+/**
+ * Whether lightning strikes on the beat (L), and Exo (W): the tunnel as a line drawing, its rings drawn
+ * round rather than filled, and every line, ring and echo, one weight (LINE).
+ */
 let lightning = false;
-let wires = false;
+let exo = false;
+/** The lines' weight, in pixels. */
+const LINE = 1.75;
 /** When the first kick since starting lands: the rings between kicks follow on from it. */
 let firstKick = Infinity;
+/** Whether the kick lays the rings on the beat. */
+const kickRings = () => kick.sound && !instrument.arpOn && !instrument.drumMode;
 const kick = new Kick((when) => {
   firstKick = Math.min(firstKick, when);
-  tunnel.kick(when, BAND * thicknessAt(when));
+  // Rings come from what you hear: the kick lays them only while it sounds (Shift K), and not over the arp's
+  // notes or the drums.
+  if (kickRings()) tunnel.kick(when, BAND * thicknessAt(when));
   // Lightning on every other kick (the first, third, fifth…), at a strength picked at random for now: in
   // time, the music's amplitude. Kicks are scheduled a moment ahead on the audio clock; the strike waits for it.
   if (kicks++ % 2 === 0 && lightning)
@@ -148,25 +152,42 @@ resize();
 let lean = { x: 0, y: 0 };
 
 /**
- * The sway: the vanishing point swinging left and right on its own, once every four beats, like a hand
- * flicking a rope. The far end leads and each nearer stretch follows a little later (half a swing later by
+ * The sway: the vanishing point swinging left and right on its own, slowly (once every twelve beats), like a hand
+ * flicking a rope. The far end leads and each nearer stretch follows a little later (a quarter of a swing later by
  * the time it reaches you, where it hardly moves), so a wave rolls down the tunnel, as big as the swing. A turns it off and
  * on, easing out and in.
  */
 /**
- * How far it swings either way, as a share of the window's width (the wave scales with it): over 32 beats,
+ * How far it swings either way, as a share of the window's width (the wave scales with it): over 64 beats,
  * from tiny out to SWAY_MOST and back, again and again.
  */
 const SWAY_LEAST = 0.01;
 const SWAY_MOST = 0.09;
-const SWAY_CYCLE = 32 * BEAT;
+const SWAY_CYCLE = 64 * BEAT;
 const swayReach = (t: number) =>
   SWAY_LEAST + ((SWAY_MOST - SWAY_LEAST) * (1 - Math.cos((2 * Math.PI * t) / SWAY_CYCLE))) / 2;
-const SWAY_PERIOD = 4 * BEAT;
-const WAVE = 2 * BEAT; // how long the swing takes to travel from the vanishing point to you: half a swing, so the tunnel bends into an S
-let swaying = true;
-let swayAmount = 1; // eases to 1 (on) or 0 (off)
+const SWAY_PERIOD = 12 * BEAT;
+const WAVE = 3 * BEAT; // how long the swing takes to travel from the vanishing point to you: a quarter of a swing, so the tunnel bends in a long, soft curve rather than whipping into an S
+let swaying = true; // (Shift A, or the drawer, turns it off)
+/**
+ * The drift comes in only while it's playing, and slowly: over SWAY_IN seconds from the start, eased; on
+ * a stop it settles back over SWAY_OUT.
+ */
+const SWAY_IN = 8 * BAR;
+const SWAY_OUT = 3;
+let swayRamp = 0; // 0 to 1, steadily
+let swayAmount = 0; // the ramp, eased
 let swayNow = 0; // this frame's time on the audio clock
+/**
+ * How far the drift roams, from the reverb: a dry room keeps the tunnel close about the middle, a big
+ * one lets it wander out (reverb 0 is none at all, 5 about the old drift, 10 twice it).
+ * It glides to a new setting over a couple of seconds, so turning the reverb never jolts the path.
+ */
+const ROAM_LEAST = 0;
+const ROAM_MOST = 2;
+const ROAM_GLIDE = 3; // seconds, to most of the way
+const roamFor = (reverb: number) => ROAM_LEAST + (ROAM_MOST - ROAM_LEAST) * reverb;
+let roam = ROAM_LEAST; // (the reverb starts at 0)
 // The middle of the tunnel moves well too (falling off with the square root of depth, not straight down to
 // you), so the wave shows along its length; the end nearest you stays steady.
 // The wave runs from the end you're heading for, like a snake's head pulling its body after it: going
@@ -183,16 +204,16 @@ let snake = true;
 function swing(z: number, period: number, reach: number): number {
   const lead = snake ? (1 + heading) / 2 : 0; // 1: the near end leads; 0: the far end
   const behind = (lead * (z / FAR) + (1 - lead) * ((FAR - z) / FAR)) * WAVE;
-  return swayAmount * reach * w * Math.sin((2 * Math.PI * (swayNow - behind)) / period) * Math.sqrt(z / FAR);
+  return swayAmount * roam * reach * w * Math.sin((2 * Math.PI * (swayNow - behind)) / period) * Math.sqrt(z / FAR);
 }
 
 /**
- * Up and down too, to roam the space: a swing every six beats against the four of left and right, so the
- * two drift in and out of step, and swelling and fading on its own longer cycle (48 beats), so the path is
+ * Up and down too, to roam the space: a swing every eighteen beats against the twelve of left and right, so the
+ * two drift in and out of step, and swelling and fading on its own longer cycle (96 beats), so the path is
  * sometimes side to side, sometimes up and down, sometimes round and about.
  */
-const SWAY_Y_PERIOD = 6 * BEAT;
-const SWAY_Y_CYCLE = 48 * BEAT;
+const SWAY_Y_PERIOD = 18 * BEAT;
+const SWAY_Y_CYCLE = 96 * BEAT;
 const SWAY_Y_MOST = 0.07;
 const swayYReach = (t: number) => (SWAY_Y_MOST * (1 - Math.cos((2 * Math.PI * t) / SWAY_Y_CYCLE))) / 2;
 const swayX = (z: number) => swing(z, SWAY_PERIOD, swayReach(swayNow));
@@ -200,22 +221,31 @@ const swayY = (z: number) => swing(z, SWAY_Y_PERIOD, swayYReach(swayNow));
 
 /**
  * Twisting into the turns, now and then: the whole view rolls towards the way the far end has swung, as a
- * plane banks into a bend, up to BANK. It comes and goes over 64 beats, there about half the time.
+ * plane banks into a bend, up to BANK. It comes and goes over 128 beats, there about half the time.
  */
 const BANK = (18 * Math.PI) / 180;
-const BANK_CYCLE = 64 * BEAT;
+const BANK_CYCLE = 128 * BEAT;
 const bankAt = (t: number): number => {
   const on = Math.max(0, Math.sin((2 * Math.PI * t) / BANK_CYCLE)) ** 2;
-  return BANK * on * (swayX(FAR) / (SWAY_MOST * w));
+  // (Banking no further than before when it roams wide, and less when it keeps close.)
+  return (BANK * on * (swayX(FAR) / (SWAY_MOST * w))) / Math.max(1, roam);
 };
 
 /** How far across the screen the wall `z` ahead is pushed by the lean and the sway. */
 const leanX = (z: number) => (lean.x * z) / FAR + swayX(z);
 const leanY = (z: number) => (lean.y * z) / FAR + swayY(z);
 
-/** The turn speed's level (−5 to 5), how fast it's turning now (radians a second, easing to the level's speed), and how far it's turned. */
-let turnLevel = 0;
+/** How fast it's turning now (radians a second, easing to the delay's speed), and how far it's turned. */
 let spin = 0;
+/**
+ * The delay turns the tunnel, clockwise, while it's playing: none at 0, up to one turn every DELAY_TURN at 10.
+ * It eases in and out over a few seconds, so moving the delay, or starting and stopping, never jerks the turn.
+ */
+const DELAY_TURN = 8 * BAR;
+const DELAY_GLIDE = 3; // seconds, to most of the way
+let delaySpin = 0;
+/** The delay last frame: when it's brought down to 0, the turn winds home upright. */
+let delayWas = 0;
 let turn = 0;
 /** How long 0 takes to bring the turn and the vanishing point back to the start, in seconds. */
 const HOME = 3;
@@ -232,8 +262,11 @@ function windAt(from: number, to: number, v: number, u: number): number {
   return (2 * u3 - 3 * u2 + 1) * from + (u3 - 2 * u2 + u) * HOME * v + (3 * u2 - 2 * u3) * to;
 }
 
-/** Starts winding home: to whichever upright it can reach most gently from how it's turning now. */
-function goHome(clock: number): void {
+/**
+ * Starts winding home: to whichever upright it can reach most gently from how it's turning now (and the
+ * vanishing point back to the middle too, unless `andLean` is false).
+ */
+function goHome(clock: number, andLean = true): void {
   const from = ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
   turn = from;
   const v = spin;
@@ -253,7 +286,7 @@ function goHome(clock: number): void {
     }
   }
   home = { start: clock, from, to: best, v };
-  leanHome = { start: clock, from: { ...lean } };
+  if (andLean) leanHome = { start: clock, from: { ...lean } };
 }
 let last = performance.now();
 
@@ -286,6 +319,58 @@ function trace(now: number, z: number, size: number, stride = 2, grow = 0): void
     else g.moveTo(px, py);
   }
   g.closePath();
+}
+
+/** How many dashes an echo's ring is broken into. */
+const DASHES = 20;
+
+/**
+ * Adds a broken ring to the current path: DASHES pieces of the band between the cross-sections `near`
+ * (at size `outer`) and `far` (at `inner`), each a share `gap` short of its stretch of the way round. They
+ * follow the shape, and turn with the tunnel.
+ */
+function dashes(now: number, near: number, outer: number, far: number, inner: number, gap: number): void {
+  const a = shapeAt(now, near);
+  const b = shapeAt(now, far);
+  const ax = centreX(near);
+  const ay = centreY(near);
+  const bx = centreX(far);
+  const by = centreY(far);
+  const at = (shape: typeof a, x: number, y: number, size: number, i: number): [number, number] => {
+    const k = i % SAMPLES;
+    return [x + (shape.x[k] * cos - shape.y[k] * sin) * size, y + (shape.x[k] * sin + shape.y[k] * cos) * size];
+  };
+  const stretch = SAMPLES / DASHES;
+  for (let d = 0; d < DASHES; d++) {
+    const from = Math.round(d * stretch);
+    const to = Math.max(from + 1, Math.round((d + 1 - gap) * stretch));
+    for (let i = from; i <= to; i++) {
+      const [px, py] = at(a, ax, ay, outer, i);
+      if (i === from) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    for (let i = to; i >= from; i--) g.lineTo(...at(b, bx, by, inner, i));
+    g.closePath();
+  }
+}
+
+/** Adds a broken line to the current path: the cross-section `z` ahead at `size`, in DASHES pieces, `gap` of each stretch open. */
+function dashedLine(now: number, z: number, size: number, gap: number): void {
+  const shape = shapeAt(now, z);
+  const x = centreX(z);
+  const y = centreY(z);
+  const stretch = SAMPLES / DASHES;
+  for (let d = 0; d < DASHES; d++) {
+    const from = Math.round(d * stretch);
+    const to = Math.max(from + 1, Math.round((d + 1 - gap) * stretch));
+    for (let i = from; i <= to; i++) {
+      const k = i % SAMPLES;
+      const px = x + (shape.x[k] * cos - shape.y[k] * sin) * size;
+      const py = y + (shape.x[k] * sin + shape.y[k] * cos) * size;
+      if (i === from) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+  }
 }
 
 /** How many slices the tunnel is drawn in, from the screen to the vanishing point. */
@@ -411,13 +496,16 @@ function draw(): void {
     (Math.hypot(cx, cy) +
       Math.abs(sideways(1, k, scale)) +
       Math.hypot(lean.x, lean.y) +
-      Math.hypot(SWAY_MOST, SWAY_Y_MOST) * w) /
+      Math.hypot(SWAY_MOST, SWAY_Y_MOST) * ROAM_MOST * w) /
     NEAREST;
 
   // Clockwise is a growing angle, as screen y runs down.
   const clock = performance.now();
   const dt = Math.min(0.1, (clock - last) / 1000);
   last = clock;
+  const delayNow = instrument.sound.delay;
+  if (delayNow < 0.005 && delayWas >= 0.005 && !home) goHome(clock, false);
+  delayWas = delayNow;
   if (home) {
     const u = Math.min(1, (clock - home.start) / 1000 / HOME);
     const next = windAt(home.from, home.to, home.v, u);
@@ -427,9 +515,12 @@ function draw(): void {
       home = null;
       turn = 0;
       spin = 0;
+      delaySpin = 0; // (the delay's turn then eases back in from rest)
     }
   } else {
-    spin += (turnSpeed(turnLevel) - spin) * (1 - Math.exp(-EASE * dt));
+    const delayTo = kick.running ? (instrument.sound.delay * 2 * Math.PI) / DELAY_TURN : 0;
+    delaySpin += (delayTo - delaySpin) * (1 - Math.exp(-dt / DELAY_GLIDE));
+    spin += (delaySpin - spin) * (1 - Math.exp(-EASE * dt));
     turn = (turn + spin * dt) % (2 * Math.PI);
   }
   if (leanHome) {
@@ -446,21 +537,22 @@ function draw(): void {
   wall.keep(tunnel.camera(now) - 1, tunnel.camera(now) + FAR + 1);
   morph.forget(wall.oldest(now) - 1);
 
-  // This frame's colours: the palette, swapped back and forth by the strobe.
-  // (A new palette blends in over BLEND seconds, smoothly; the strobe's swaps stay hard.)
+  // This frame's colours: the palette (a new one blends in over BLEND seconds).
   const colours = PALETTES[palette];
   const u = Math.min(1, Math.max(0, (performance.now() / 1000 - blend.start) / BLEND));
   const eased = u * u * (3 - 2 * u);
   shown = { ink: mix(blend.ink, rgb(colours.ink), eased), fill: mix(blend.fill, rgb(colours.fill), eased) };
-  const rate = STROBES[strobe];
-  const swapped = rate > 0 && Math.floor(((now - kick.origin) * rate) / BEAT) % 2 === 1;
-  INK = css(swapped ? shown.fill : shown.ink);
-  FILL = css(swapped ? shown.ink : shown.fill);
-  // The keybed glows in the rings' colour (not strobing).
+  INK = css(shown.ink);
+  FILL = css(shown.fill);
+  // The keybed glows in the rings' colour.
   const keyColour = css(shown.fill);
   if (keyColour !== keyGlow) {
     keybed.glow = keyGlow = keyColour;
     document.documentElement.style.setProperty('--glow', keyColour);
+    // The text's halo: the darker of the two colours, so the words read over either.
+    const lum = ([r, gg, b]: RGB) => 0.2126 * r + 0.7152 * gg + 0.0722 * b;
+    const halo = lum(shown.ink) <= lum(shown.fill) ? shown.ink : shown.fill;
+    document.documentElement.style.setProperty('--halo', css(halo));
   }
   document.body.style.background = INK;
   g.fillStyle = INK;
@@ -469,8 +561,11 @@ function draw(): void {
   // Wireframe: thin warm lines on the dark, peach near you, deepening to pink and fading out into the
   // dark at the far end. (Nearness on screen stands in for nearness in the tunnel: the further from the
   // vanishing point, the nearer.)
-  swayAmount += ((swaying ? 1 : 0) - swayAmount) * (1 - Math.exp(-dt / 0.6));
+  swayRamp =
+    swaying && kick.running ? Math.min(1, swayRamp + dt / SWAY_IN) : Math.max(0, swayRamp - dt / SWAY_OUT);
+  swayAmount = swayRamp * swayRamp * (3 - 2 * swayRamp);
   swayNow = now;
+  roam += (roamFor(instrument.sound.reverb) - roam) * (1 - Math.exp(-dt / ROAM_GLIDE));
   heading = tunnel.speedAt(now);
   // Banking into the turn: the whole view rolls about the middle of the screen (the wall reaches past
   // the corners, so nothing shows round the edges).
@@ -485,9 +580,9 @@ function draw(): void {
   glow.addColorStop(0.06, 'rgba(176, 52, 98, 0.35)');
   glow.addColorStop(0.3, 'rgba(222, 104, 128, 0.9)');
   glow.addColorStop(1, 'rgba(255, 204, 160, 1)');
-  // The wires: the warm gradient on the original palette, otherwise the rings' colour.
-  g.strokeStyle = colours.glow && !swapped && u >= 1 ? glow : FILL;
-  g.lineWidth = 1.25;
+  // The lines: the warm gradient on the original palette, otherwise the rings' colour.
+  g.strokeStyle = colours.glow && u >= 1 ? glow : FILL;
+  g.lineWidth = LINE;
   g.lineJoin = 'round';
 
   centreX = (z) => cx + sideways(z, k, scale) + leanX(z);
@@ -498,12 +593,15 @@ function draw(): void {
   // from there on; its edges are skipped below).
   // Thinner rings, closer together, at the same speed: more of them between kicks, so the gap between them
   // stays the same (a full band's length).
-  if (kick.running && now >= firstKick) tunnel.fill(now, BAND * thicknessAt(now));
+  echoes.due(now, (e) => tunnel.echo(e.t, e.length, e.gap));
+  if (kick.running && now >= firstKick && kickRings()) tunnel.fill(now, BAND * thicknessAt(now));
   const rings = tunnel.rings(now, scale, Infinity);
   const edges: { z: number; size: number }[] = [];
   for (const ring of rings) {
+    if (ring.gap > 0) continue; // (an echo's are its dashes)
     if (ring.outer <= reach) edges.push({ z: ring.near, size: ring.outer });
-    if (ring.inner <= reach) edges.push({ z: ring.far, size: ring.inner });
+    // (In Exo a ring is one line, its near edge, whatever its note: evenly spaced, as they're played.)
+    if (ring.inner <= reach && !exo) edges.push({ z: ring.far, size: ring.inner });
   }
   edges.sort((a, b) => a.z - b.z);
   let e = 0;
@@ -527,11 +625,11 @@ function draw(): void {
   const lightHere = (z: number) => Math.min(1, (lit.length ? lightAt(z, lit) : 0) + flash);
   const edgesBefore = (z: number) => {
     // Solid rings, each filled between its near edge (or the screen's, once it's past you) and its far one,
-    // and outlined as thin as the wires, so a ring of no length is still a line.
+    // and outlined as thin as the lines, so a ring of no length is still a line.
     if (f < solids.length && solids[f].near < z) {
       const style = g.strokeStyle;
       g.fillStyle = FILL;
-      g.strokeStyle = FILL;
+      g.strokeStyle = exo ? style : FILL; // (in Exo, as the other lines)
       // One at a time, so where two rings overlap they don't cancel each other out.
       for (; f < solids.length && solids[f].near < z; f++) {
         const ring = solids[f];
@@ -544,11 +642,27 @@ function draw(): void {
           g.clip();
         }
         g.beginPath();
-        if (own) trace(now, ring.near, ring.outer);
-        else g.rect(-w, -h, 3 * w, 3 * h);
-        trace(now, ring.far, ring.inner);
-        g.fill('evenodd');
+        if (ring.gap > 0 && exo) {
+          // In Exo, an echo's is one broken line, as a note's is one line.
+          if (ring.outer <= reach) dashedLine(now, ring.near, ring.outer, ring.gap);
+        } else if (ring.gap > 0) {
+          // An echo's: broken into dashes, the gaps between them `gap` of the way round.
+          dashes(now, ring.near, Math.min(ring.outer, 4 * Math.hypot(w, h)), ring.far, ring.inner, ring.gap);
+        } else if (exo) {
+          // (Exo: a note's ring is drawn round, with the wall's lines, below.)
+          if (own) g.restore();
+          continue;
+        } else {
+          if (own) trace(now, ring.near, ring.outer);
+          else g.rect(-w, -h, 3 * w, 3 * h);
+          trace(now, ring.far, ring.inner);
+        }
+        if (!exo) g.fill('evenodd');
         g.stroke();
+        if (exo) {
+          if (own) g.restore();
+          continue;
+        }
         // Lit by the light pulse or a flash: the whole band, edge to edge, as the light passes through it.
         if (lights) {
           const a = Math.max(
@@ -569,7 +683,7 @@ function draw(): void {
       }
       g.strokeStyle = style;
     }
-    if (!wires) {
+    if (!exo) {
       while (e < edges.length && edges[e].z < z) e++;
       return;
     }
@@ -590,11 +704,12 @@ function draw(): void {
   // The lines along the wall run only where kicks have laid it: through each unbroken run of rings, a beat
   // apart. Before the first kick there's no tunnel; stop and start again and there's a hole in it.
   const runs: [number, number][] = [];
-  for (let i = 0; wires && i < rings.length;) {
+  for (let i = 0; exo && i < rings.length;) {
     let j = i;
     while (j + 1 < rings.length && rings[j + 1].near - rings[j].near < PER_BEAT * 1.5) j++;
-    if (!SOLID) runs.push([rings[i].near, rings[j].far]);
-    // With solid bands, the lines run only across the open gaps between them.
+    // In Exo the rings are drawn round, not filled, so the lines run straight through them. (Filled,
+    // they'd run only across the open gaps between them.)
+    if (exo || !SOLID) runs.push([rings[i].near, rings[j].far]);
     else for (let k = i; k < j; k++) runs.push([rings[k].far, rings[k + 1].near]);
     i = j + 1;
   }
@@ -602,9 +717,8 @@ function draw(): void {
   // first ring has nothing in front of it): the lines run on to the screen's edge there, so they don't
   // drop out of the corners each time a ring leaves.
   const front = rings[0];
-  if (wires && front && front.n !== 0 && front.near > 0 && front.near < PER_BEAT * 1.5) {
-    if (SOLID) runs.unshift([0, front.near]);
-    else if (runs.length) runs[0][0] = 0;
+  if (exo && front && front.n !== 0 && front.near > 0 && front.near < PER_BEAT * 1.5) {
+    if (runs.length) runs[0][0] = 0;
   }
 
   // You're inside the tunnel, so you see only as far round a bend as the wall nearer you lets you. Draw it
@@ -644,9 +758,9 @@ function draw(): void {
     if (lights) {
       const a = lightHere((z0 + z1) / 2);
       if (a >= 0.02) glowStroke(a * 0.8, 1.6);
-      // The pulse itself, a bright ring, as it passes through this slice (with the wires: with only solid
+      // The pulse itself, a bright ring, as it passes through this slice (in Exo: with only solid
       // rings, it shows in the rings it lights).
-      for (const { z: zp } of wires || !SOLID ? lit : []) {
+      for (const { z: zp } of exo || !SOLID ? lit : []) {
         if (zp < z0 || zp >= z1) continue;
         g.beginPath();
         trace(now, zp, project(zp, scale));
@@ -677,18 +791,10 @@ function toggle(): void {
   kick.toggle();
   firstKick = Infinity;
   instrument.setRunning(kick.running);
+  drumMachine.setRunning(kick.running);
   goButton.classList.toggle('on', kick.running);
-  goButton.textContent = kick.running ? 'Stop' : 'Start';
-  hint.hidden = true;
-  warning.hidden = true;
-}
-/** Steps the turn: a notch faster clockwise (or slower anticlockwise), or the other way. */
-function stepTurn(by: number): void {
-  if (home) {
-    turn %= 2 * Math.PI;
-    home = null; // a new turn takes over from wherever the wind home has got to
-  }
-  turnLevel = Math.max(-TURN_LEVELS, Math.min(TURN_LEVELS, turnLevel + by));
+  goButton.setAttribute('aria-label', kick.running ? 'Stop' : 'Start');
+  goButton.title = kick.running ? 'Stop (Space)' : 'Start (Space)';
 }
 /** A light through the tunnel: out from the vanishing point going forwards, in to it going backwards. */
 const light = () => pulses.push({ start: performance.now() / 1000, out: tunnel.speedAt(kick.now()) >= 0 });
@@ -708,35 +814,101 @@ function fullScreen(): void {
 }
 /** Back to the start over HOME seconds: the turn wound down and upright, the vanishing point to the middle. */
 function reset(): void {
-  turnLevel = 0;
   goHome(performance.now());
 }
 /** A colour palette, blending from whatever's showing now (even mid-blend). */
 function setPalette(n: number): void {
   blend = { start: performance.now() / 1000, ink: shown.ink, fill: shown.fill };
   palette = ((n % PALETTES.length) + PALETTES.length) % PALETTES.length;
+  showPalette();
 }
+// The swatches under the logo: each palette's rings round its dark, as a circle.
+const swatches = byId('swatches');
+PALETTES.forEach((p, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.style.setProperty('--swatch-ink', p.ink);
+  b.style.setProperty('--swatch-fill', p.fill);
+  b.title = `Colour ${i + 4}`;
+  b.setAttribute('aria-label', `Colour ${i + 4}`);
+  b.addEventListener('click', () => {
+    b.blur();
+    setPalette(i);
+  });
+  swatches.append(b);
+});
+/** Rings the swatch of the palette showing. */
+function showPalette(): void {
+  swatches.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === palette)));
+}
+showPalette();
 let shape = 0;
 /** A shape: running, it morphs in over the next few rings; stopped, it simply becomes it. */
 function setShape(n: number): void {
   shape = n % SHAPES.length;
   morph[kick.running ? 'go' : 'set'](SHAPES[shape], kick.now());
 }
-const STROBE_NAMES = ['Off', 'Beats', '1/8', '1/16'];
 
 // ---- The instrument (src/instrument.ts), played from the keybed (src/keybed.ts), a MIDI controller
 // (src/midi.ts) and the drawer (src/panel.ts).
 const instrument = new Instrument(() => kick.grid());
 // Start and stop, top right.
 const goButton = byId<HTMLButtonElement>('go');
+// The tempo, under it.
+byId('bpm').querySelector('.value')!.textContent = String(BPM);
 goButton.addEventListener('click', () => {
   goButton.blur(); // (so Space doesn't press it again)
   toggle();
 });
-const keybed = new Keybed(document.body, instrument, say);
+// The drums (src/drum-machine.ts): their sequencer plays on the tunnel's beat while it runs.
+const drumMachine = new DrumMachine(() => kick.grid());
+const keybed = new Keybed(document.body, instrument, drumMachine, say);
+/**
+ * Each drum's ring, as a share of a full band: the kick fat, the hats thin. Parked (DRUM_RINGS_ON): the drums
+ * make no rings for now, while how they show is worked out.
+ */
+const DRUM_RINGS_ON = false;
+const DRUM_RINGS: Record<Voice, number> = { kick: 1, snare: 0.6, clap: 0.5, stab: 0.4, open: 0.25, closed: 0.1 };
+if (DRUM_RINGS_ON) drumMachine.onHit = (voice, t) => tunnel.fire(t, BAND * DRUM_RINGS[voice]);
+// The waveform and the tunnel's shape go together (sine round, square square, saw a triangle); the stab
+// plays on the waveform too, and through the room as the synth is set.
+instrument.listen(() => {
+  if (instrument.waveIndex !== shape) setShape(instrument.waveIndex);
+  drumMachine.drums.wave = WAVES[instrument.waveIndex].type;
+  drumMachine.drums.sends(instrument.sound.delay, 2.2 * instrument.sound.reverb ** 1.6);
+});
+// Every note fires a ring: low notes fat, high ones thin, half as thick an octave up (a full band at C2).
+// (And, parked for now, the delay's repeats follow it as broken rings: ECHO_RINGS.)
+instrument.onNote = (midi, t) => {
+  const length = BAND * Math.min(1.2, Math.max(0.04, 2 ** (-(midi - 48) / 12)));
+  tunnel.fire(t, length);
+  if (ECHO_RINGS) echoes.add(t, length, instrument.sound.delay);
+};
+instrument.onStart = () => {
+  if (!kick.running) toggle();
+};
+// The sound, made now, so the first key only wakes it; and woken by any key or tap.
+instrument.ensure();
+for (const type of ['keydown', 'pointerdown'] as const) window.addEventListener(type, wake, { capture: true });
 
 const step = (v: number, n: number) => Math.round(v * (n - 1));
 const controls: Control[] = [
+  {
+    id: 'drums',
+    label: 'Drums',
+    group: 'Sound',
+    kind: 'toggle',
+    on: () => instrument.drumMode,
+    press: () => instrument.setDrumMode(!instrument.drumMode),
+  },
+  {
+    id: 'wave',
+    label: 'Wave',
+    group: 'Sound',
+    kind: 'button',
+    press: () => instrument.setWave(instrument.waveIndex + 1),
+    text: () => instrument.waveName,
+  },
   {
     id: 'sound',
     label: 'Sound',
@@ -773,6 +945,14 @@ const controls: Control[] = [
     press: () => instrument.setHold(!instrument.hold),
   },
   {
+    id: 'transpose',
+    label: 'Transpose',
+    group: 'Arp',
+    kind: 'toggle',
+    on: () => instrument.transpose,
+    press: () => instrument.setTranspose(!instrument.transpose),
+  },
+  {
     id: 'pattern',
     label: 'Pattern',
     group: 'Arp',
@@ -786,22 +966,14 @@ const controls: Control[] = [
   { id: 'reverse', label: 'Reverse', group: 'Tunnel', kind: 'button', press: reverse },
   { id: 'light', label: 'Light', group: 'Tunnel', kind: 'button', press: light },
   { id: 'lightning', label: 'Lightning', group: 'Tunnel', kind: 'toggle', on: () => lightning, press: () => (lightning = !lightning) },
-  {
-    id: 'strobe',
-    label: 'Strobe',
-    group: 'Tunnel',
-    kind: 'button',
-    press: () => (strobe = (strobe + 1) % STROBES.length),
-    text: () => STROBE_NAMES[strobe],
-  },
-  { id: 'wires', label: 'Wires', group: 'Tunnel', kind: 'toggle', on: () => wires, press: () => (wires = !wires) },
+  { id: 'exo', label: 'Exo', group: 'Tunnel', kind: 'toggle', on: () => exo, press: () => (exo = !exo) },
   { id: 'sway', label: 'Sway', group: 'Tunnel', kind: 'toggle', on: () => swaying, press: () => (swaying = !swaying) },
   {
     id: 'shape',
     label: 'Shape',
     group: 'Tunnel',
     kind: 'button',
-    press: () => setShape(shape + 1),
+    press: () => instrument.setWave(shape + 1),
     text: () => SHAPES[shape],
   },
   {
@@ -823,24 +995,26 @@ const controls: Control[] = [
       if (s !== thickness) setThickness(s);
     },
   },
-  {
-    id: 'turn',
-    label: 'Turn',
-    group: 'Tunnel',
-    kind: 'range',
-    value: () => (turnLevel + TURN_LEVELS) / (2 * TURN_LEVELS),
-    set: (v) => {
-      const level = step(v, 2 * TURN_LEVELS + 1) - TURN_LEVELS;
-      if (level !== turnLevel) stepTurn(level - turnLevel);
-    },
-  },
   { id: 'reset', label: 'Reset', group: 'Tunnel', kind: 'button', press: reset },
 ];
 const midi = new Midi(controls, instrument);
-const panel = new Panel(byId('controls'), controls, midi);
-// (While the drawer's open, its controls keep up with keys and knobs.)
+// (The drawer leaves out the tunnel's controls for now: their keys, and any MIDI already mapped to them, still work.)
+const panel = new Panel(
+  byId('controls'),
+  controls.filter((c) => c.group !== 'Tunnel'),
+  midi,
+);
+// The MIDI light, top right: green with a controller connected, red without.
+const midiDot = byId('midi-dot');
+const showMidi = (): void => {
+  midiDot.toggleAttribute('data-on', midi.connected);
+  midiDot.title = midi.connected ? 'MIDI connected' : 'MIDI not connected';
+};
+midi.listen(showMidi);
+showMidi();
+// (While the panel's open, its controls keep up with keys and knobs.)
 window.setInterval(() => {
-  if (document.body.classList.contains('drawer-open')) panel.refresh();
+  if (document.body.classList.contains('panel-open')) panel.refresh();
 }, 100);
 
 // ---- Keys. The letters play notes (src/keybed.ts); with Shift held they go back to the tunnel.
@@ -849,22 +1023,17 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (keybed.down(e)) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  // (A slider in the drawer keeps its arrow keys.)
+  // (A slider in the panel keeps its arrow keys.)
   if (e.code.startsWith('Arrow') && (e.target as HTMLElement).matches?.('input')) return;
   const n = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)?.[1];
   if (n === '0') reset();
-  else if (n && Number(n) <= 3) setShape(Number(n) - 1); // 1 2 3: circle, square, triangle
+  else if (n && Number(n) <= 3) instrument.setWave(Number(n) - 1); // 1 2 3: sine, square, saw (and the shape)
   else if (n) setPalette(Number(n) - 4); // 4 to 9: colours
   else
     switch (e.code) {
       case 'Space':
         e.preventDefault();
         toggle();
-        break;
-      case 'ArrowLeft':
-      case 'ArrowRight':
-        e.preventDefault();
-        stepTurn(e.code === 'ArrowRight' ? 1 : -1);
         break;
       case 'ArrowUp':
       case 'ArrowDown':
@@ -892,16 +1061,13 @@ window.addEventListener('keydown', (e) => {
         lightning = !lightning;
         break;
       case 'KeyW':
-        wires = !wires;
+        exo = !exo;
         break;
       case 'KeyF':
         fullScreen();
         break;
-      case 'KeyS':
-        strobe = (strobe + 1) % STROBES.length;
-        break;
       case 'KeyM':
-        // Shift M: MIDI's Map mode, in the drawer.
+        // Shift M: MIDI's Map mode, in the panel.
         setDrawer(true);
         midi.setLearning(!midi.learning);
         break;
@@ -912,55 +1078,32 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
-// ---- The drawer: the controls and MIDI, and a level up, the lab (shared/lab-nav.ts).
+// ---- The drawers: the lab's projects (the burger), and the controls and MIDI (the panel, top right;
+// shared/lab-nav.ts). The controls are brought up to date as the panel opens.
 const HERE = 'sound-toys/02';
-const drawer = byId('drawer');
-const menu = byId<HTMLButtonElement>('menu');
-const homeView = byId('home-view');
-const navView = byId('nav-view');
-function setDrawer(open: boolean): void {
-  document.body.classList.toggle('drawer-open', open);
-  menu.setAttribute('aria-expanded', String(open));
-  drawer.inert = !open;
-  if (open) panel.refresh();
-}
-menu.addEventListener('click', () => setDrawer(!document.body.classList.contains('drawer-open')));
-function showHome(): void {
-  navView.hidden = true;
-  homeView.hidden = false;
-}
-async function showLevel(level: Level): Promise<void> {
-  const m = await loadManifest();
-  homeView.hidden = true;
-  navView.hidden = false;
-  if (!m) {
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'back';
-    back.textContent = '‹ Back';
-    back.addEventListener('click', showHome);
-    const p = document.createElement('p');
-    p.className = 'note';
-    p.textContent = 'The lab’s list couldn’t be loaded.';
-    navView.replaceChildren(back, p);
-    return;
-  }
-  renderLevel(navView, m, level, { here: HERE, home: showHome, go: (l) => void showLevel(l) });
-  navView.querySelector<HTMLElement>('.back, .nav a, .nav button')?.focus({ preventScroll: true });
-}
-// Back one level: to this experiment's group (named once the lab's list is in; the lab, if it isn't).
-const up = byId<HTMLButtonElement>('up');
-const groupHere = async (): Promise<{ name: string; group: number } | null> => {
-  const m = await loadManifest();
-  const at = m && locate(m, HERE);
-  return m && at ? { name: m.groups[at.group].name, group: at.group } : null;
+const controlsToggle = byId('controls-toggle');
+const drawers = attachDrawers({
+  here: HERE,
+  onPanel: (open) => {
+    controlsToggle.setAttribute('aria-expanded', String(open));
+    if (open) panel.refresh();
+  },
+});
+// The Controls and Shortcuts buttons, as Sound Toy 01's: up while the pointer moves (or taps), fading once
+// it rests (BUTTONS_MS); playing the keys doesn't bring them back. An open menu or panel keeps its button.
+const BUTTONS_MS = 4500;
+let buttonsTimer = 0;
+const buttonsUp = (): void => {
+  document.body.classList.add('buttons-up');
+  window.clearTimeout(buttonsTimer);
+  buttonsTimer = window.setTimeout(() => document.body.classList.remove('buttons-up'), BUTTONS_MS);
 };
-void groupHere().then((gr) => {
-  if (gr) up.textContent = `‹ Back to ${gr.name}`;
-});
-up.addEventListener('click', () => {
-  void groupHere().then((gr) => showLevel(gr ? { at: 'group', group: gr.group } : { at: 'lab' }));
-});
+for (const type of ['pointermove', 'pointerdown'] as const) window.addEventListener(type, buttonsUp);
+buttonsUp();
+// (Bottom right, Controls opens the same panel.)
+controlsToggle.addEventListener('click', () => drawers.panel(!document.body.classList.contains('panel-open')));
+/** The controls' panel opened, or whichever drawer's open closed. */
+const setDrawer = (open: boolean): void => (open ? drawers.panel(true) : drawers.close());
 
 // A tap starts and stops it; a drag moves the vanishing point (from where it was, so it doesn't jump).
 // It stays where you let go; 0 puts it back in the middle.
@@ -969,8 +1112,8 @@ let grab: { id: number; x: number; y: number; from: { x: number; y: number }; mo
 let closing = false;
 canvas.addEventListener('pointerdown', (e) => {
   // (A tap while the drawer's open only closes it.)
-  closing = document.body.classList.contains('drawer-open');
-  if (closing) setDrawer(false);
+  closing = drawers.open;
+  if (closing) drawers.close();
   leanHome = null; // a drag takes over from wherever the glide home has got to
   grab = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { ...lean }, moved: false };
   canvas.setPointerCapture(e.pointerId);

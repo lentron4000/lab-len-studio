@@ -1,10 +1,10 @@
 // Sound Toy — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
 // SPDX-License-Identifier: MIT.
-import { BEAT } from './kick';
+import { ECHO_TIME } from './kick';
 
 /**
- * The one audio context everything plays through, made on the first key or tap (browsers allow sound to
- * start only then). Instruments play into `input`, dry, and send to a tempo-synced delay and a reverb:
+ * The one audio context everything plays through. It's made as the page loads, waiting (browsers let
+ * sound start only on a key or a tap), so the first key only has to wake it rather than build it all. Instruments play into `input`, dry, and send to a tempo-synced delay and a reverb:
  * the delay a dotted eighth, its repeats darkening as they fade; the reverb a generated tail of noise, so
  * there's nothing to load. All of it meets in a gentle limiter.
  */
@@ -21,6 +21,9 @@ let made: Audio | null = null;
 let master: GainNode | null = null;
 /** The volume, 0 to 1 (kept from before there's any sound). */
 let level = 0.8;
+
+/** How much of each of the delay's repeats comes back for the next. */
+export const FEEDBACK = 0.42;
 
 export const volume = (): number => level;
 
@@ -52,9 +55,9 @@ export function audio(): Audio {
   // The delay: a dotted eighth, each repeat through a band of filtering, so they soften as they go.
   const delay = ctx.createGain();
   const line = ctx.createDelay(2);
-  line.delayTime.value = 0.75 * BEAT;
+  line.delayTime.value = ECHO_TIME;
   const feedback = ctx.createGain();
-  feedback.gain.value = 0.42;
+  feedback.gain.value = FEEDBACK;
   const dark = ctx.createBiquadFilter();
   dark.type = 'lowpass';
   dark.frequency.value = 3200;
@@ -65,30 +68,55 @@ export function audio(): Audio {
   line.connect(dark).connect(thin).connect(feedback).connect(line);
   thin.connect(master);
 
-  // The reverb: about two and a half seconds of stereo noise, dying away.
+  // The reverb: a long, soft hall. Seven seconds of stereo noise dying away, a moment after the note
+  // (a short pre-delay) and swelling in rather than striking, each side its own, and growing darker as it
+  // fades, the way air takes the top off a big room's tail.
   const reverb = ctx.createGain();
   const convolver = ctx.createConvolver();
-  const seconds = 2.6;
-  const length = Math.round(ctx.sampleRate * seconds);
-  const ir = ctx.createBuffer(2, length, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const data = ir.getChannelData(c);
-    for (let i = 0; i < length; i++) {
-      const t = i / ctx.sampleRate;
-      const onset = Math.min(1, t / 0.01); // a soft start, no click
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 2.6) * onset;
-    }
-  }
-  convolver.buffer = ir;
+  convolver.buffer = hall(ctx); // (a few hundredths of a second, as the page loads)
   const air = ctx.createBiquadFilter();
   air.type = 'highpass';
-  air.frequency.value = 180;
+  air.frequency.value = 200;
+  const soft = ctx.createBiquadFilter();
+  soft.type = 'lowpass';
+  soft.frequency.value = 6500;
   const wet = ctx.createGain();
-  wet.gain.value = 0.6;
-  reverb.connect(air).connect(convolver).connect(wet).connect(master);
+  wet.gain.value = 0.35;
+  reverb.connect(air).connect(convolver).connect(soft).connect(wet).connect(master);
 
   made = { ctx, input, delay, reverb };
   return made;
+}
+
+/** The reverb's impulse: seven seconds of stereo noise, dying away, swelling in, darkening. */
+function hall(ctx: AudioContext): AudioBuffer {
+  const seconds = 7;
+  const rate = ctx.sampleRate;
+  const length = Math.round(rate * seconds);
+  const ir = ctx.createBuffer(2, length, rate);
+  const pre = 0.025;
+  const swell = 0.12;
+  const decay = Math.log(1000) / seconds; // down 60 dB by the end
+  for (let c = 0; c < 2; c++) {
+    const data = ir.getChannelData(c);
+    let y = 0;
+    for (let i = 0; i < length; i++) {
+      const t = i / rate - pre;
+      if (t < 0) continue;
+      // Darker as it goes: a one-pole low-pass closing from bright to dull, its loss made up.
+      const a = 0.2 + 0.75 * Math.min(1, t / 4);
+      y = (1 - a) * (Math.random() * 2 - 1) + a * y;
+      const level = Math.sqrt((1 + a) / (1 - a));
+      const onset = 1 - Math.exp(-t / swell);
+      data[i] = y * level * Math.exp(-t * decay) * onset;
+    }
+  }
+  return ir;
+}
+
+/** Wakes the sound, on a key or a tap (the only times a browser lets it start). */
+export function wake(): void {
+  audio();
 }
 
 /** The audio clock, in seconds (0 before there's any sound). */
