@@ -1,5 +1,5 @@
 {
-  "name": "particle-moon",
+  "name": "sound-toy-01",
   "version": "1.0.0",
   "description": "An audio-reactive particle instrument: tempo tracking, kick detection and MIDI control driving a particle globe and its moon.",
   "author": "Lenny Ford <https://len.studio>",
@@ -7,8 +7,9 @@
   "homepage": "https://len.studio",
   "private": true,
   "lab": {
-    "title": "Particle Moon",
-    "summary": "A disc or globe of particles that answers the kick, circled by a moon.",
+    "title": "ST01",
+    "codename": "Particle Moon",
+    "summary": "Interactive sound toy with midi control.",
     "variations": [
       {
         "title": "Day & Night",

@@ -2,7 +2,7 @@
 //
 // A project is any folder, one or two levels down, whose package.json has a "lab" entry
 // ({ title, summary }). Each is built with its own npm scripts under the path that mirrors its
-// folder (sound-toys/particle-moon → /sound-toys/particle-moon/). Then:
+// folder (sound-toys/01 → /sound-toys/01/). Then:
 //   /            serves the project named "current" in lab.json (a rewrite, so it keeps the root URL)
 //   /projects/   lists every project (and /projects/index.json, the same for the projects' navigation),
 //                but those marked "hidden": they're built, at their URLs, just not listed
@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findProjects, label, labManifest } from './lab-manifest.mjs';
+import { findProjects, label, labLogo, labManifest } from './lab-manifest.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const OUT = join(ROOT, 'out');
@@ -51,12 +51,14 @@ ${rows}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Lab · Len Studio</title>
     <style>
+${readFileSync(join(ROOT, 'shared', 'fonts.css'), 'utf8')}
       :root { color-scheme: light dark; --ink: #111214; --muted: #6c7078; --paper: #ffffff; }
       @media (prefers-color-scheme: dark) { :root { --ink: #eceae6; --muted: #8c8a86; --paper: #0b0b0c; } }
       body { margin: 0; padding: 48px 16px; background: var(--paper); color: var(--ink);
-        font: 15px/1.5 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+        font: 15px/1.5 'TWKEverettMono', ui-monospace, SFMono-Regular, Menlo, monospace; }
       main { max-width: 640px; margin: 0 auto; }
-      h1 { font-size: 15px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; margin: 0 0 48px; }
+      h1 { margin: 0 0 48px; line-height: 0; }
+      .logo { height: 15px; width: auto; }
       h2 { font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin: 0 0 16px; }
       section { margin-bottom: 40px; }
       ul { list-style: none; margin: 0; padding: 0; }
@@ -68,7 +70,7 @@ ${rows}
   </head>
   <body>
     <main>
-      <h1>Lab</h1>
+      <h1>${labLogo(ROOT)}</h1>
 ${sections}
     </main>
   </body>

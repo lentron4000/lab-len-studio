@@ -1,0 +1,26 @@
+/*!
+ * Len Studio Lab — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
+ * MIT License.
+ */
+
+/* The lab's controls, one way in every experiment: each experiment's stylesheet uses these for its own
+   buttons, labels and readouts, so a change here reaches them all. (--mono and --sans are the
+   experiment's: TWK Everett Mono and Work Sans, shared/fonts.css.)
+
+   - A name (of a control, or a group of them): capitals, a little smaller, grey.
+   - A button, toggle or choice: as written (not capitals), a round pill, outlined; filled while on.
+   - A value or readout: as written, its digits all one width.
+   - A key or MIDI hint beside a control (F, N36, CC70): smaller still.
+   - A note (help, a status in words): the text face. */
+:root {
+  --name-font: 400 10px/1.3 var(--mono);
+  --name-spacing: 0.12em;
+  --control-font: 400 10px/1.2 var(--mono);
+  --control-pad: 5px 11px;
+  --control-radius: 6px;
+  /* A container of controls (a panel, a tray, a message): Sound Toy 01’s panel. */
+  --container-radius: 12px;
+  --value-font: 400 10px/1.3 var(--mono);
+  --hint-font: 400 9px/1 var(--mono);
+  --note-font: 400 10px/1.45 var(--sans);
+}

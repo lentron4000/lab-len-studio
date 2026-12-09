@@ -31,8 +31,8 @@ body {
   --line: #e2e3e6;
   --panel: rgba(255, 255, 255, 0.86);
   --focus: #2f5fd0;
-  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'TWKEverettMono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: 'Work Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: light;
 }
 /* Night: the page follows the canvas into the dark */
@@ -169,59 +169,20 @@ canvas#c {
   opacity: 0;
   pointer-events: none;
 }
-/* Show keys: a 2×2 cluster bottom left, each styled as the Controls tab (a word and its key). */
+/* Show keys: in the shortcuts menu, bottom left (shared/lab-nav.css), the menu lifted onto the open
+   panel's top edge when it reaches under it (see placePanelTab). */
 .keys {
-  position: fixed;
-  z-index: 2;
-  left: 16px;
-  /* (Lifted onto the open panel's top edge when it reaches under them: see placePanelTab.) */
   bottom: calc(env(safe-area-inset-bottom, 0px) + 16px + var(--keys-lift, 0px));
-  display: grid;
-  grid-template-columns: repeat(3, max-content);
-  gap: 6px;
-}
-/* (`.keys .key` throughout: Blackout is also a `.hit`, for MIDI mapping, and must not take its pill look.) */
-.keys .key {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font: 500 12px var(--sans);
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 10px;
-  cursor: pointer;
-}
-.keys .key kbd {
-  font: 11px var(--mono);
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  padding: 0 4px;
-  margin-left: 4px;
-  opacity: 1;
 }
 /* Its shortcut just pressed: lit for a moment (KEY_FLASH_MS). */
 .keys .key.flash {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
+  box-shadow: inset 0 0 0 1px var(--drawer-ink);
 }
 /* Phones and touch screens: no Fullscreen (iPhones can't, and a phone's screen is the screen). */
 @media (hover: none) and (pointer: coarse), (max-width: 640px) {
-  .keys #fullscreen {
+  .keys li:has(#fullscreen) {
     display: none;
   }
-}
-/* On (Blackout, Auto, Fullscreen): filled. */
-.keys .key[aria-pressed='true'] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
-}
-.keys .key[aria-pressed='true'] kbd {
-  color: var(--paper);
-  border-color: currentColor;
 }
 .bare:not(.reveal) canvas#c {
   cursor: none;
@@ -241,11 +202,6 @@ canvas#c {
   font-size: 12px;
   letter-spacing: 0.02em;
   pointer-events: none;
-}
-.top .read {
-  justify-self: end;
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 /* Len Studio mark: black by day, the studio's own green at night, centred on the header line */
 .brand {
@@ -287,18 +243,9 @@ canvas#c {
   filter: none;
 }
 @media (max-width: 640px) {
-  /* The burger and the toy's number left, Len Studio centred, on one line; the readouts under them. */
+  /* The burger and the toy's name left, Len Studio centred, on one line. */
   .top {
     gap: 10px 12px;
-  }
-  .top .series {
-    display: none;
-  }
-  .top .read {
-    grid-column: 1 / -1;
-    justify-self: center;
-    justify-content: center;
-    gap: 14px;
   }
   #panel {
     max-height: 46%;
@@ -309,25 +256,17 @@ canvas#c {
   font-size: 12px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
-}
-.top .read {
-  display: flex;
-  gap: 20px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.top .read b {
-  color: var(--ink);
-  font-weight: 500;
+  letter-spacing: 0.3px;
 }
 
 .tab {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   position: fixed;
   z-index: 2;
   right: max(16px, calc((100% - var(--panel-w, 660px)) / 2 + 12px));
   bottom: calc(env(safe-area-inset-bottom, 0px) + 16px + var(--panel-h, 0px) - 1px);
-  font: 500 12px var(--sans);
   color: var(--muted);
   background: var(--paper);
   border: 1px solid var(--line);
@@ -342,7 +281,7 @@ canvas#c {
 .tab kbd,
 .btn kbd,
 .hit kbd {
-  font: 11px var(--mono);
+  font: var(--hint-font);
   color: var(--muted);
   border: 1px solid var(--line);
   border-radius: 3px;
@@ -370,11 +309,11 @@ canvas#c {
 .tab-show {
   right: 16px;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   border-bottom-color: var(--line);
   color: var(--ink);
 }
-.panel {
+#panel {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
@@ -385,7 +324,7 @@ canvas#c {
   padding: 14px 16px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--container-radius);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   max-height: calc(100% - 150px);
@@ -400,7 +339,7 @@ canvas#c {
 }
 /* Groups stack on phones, then spread into two and three columns so the panel stays short:
    scene | MIDI over moon | sound. The shape gets whatever height the panel leaves. */
-.panel {
+#panel {
   grid-template-areas: 'scene' 'midi' 'moon' 'sound';
 }
 .group-scene {
@@ -408,6 +347,10 @@ canvas#c {
 }
 .group-midi {
   grid-area: midi;
+}
+/* (Its rows are only for some modes: without them, it's not there.) */
+.group-midi:not(:has(> .row:not([hidden]))) {
+  display: none;
 }
 .group-moon {
   grid-area: moon;
@@ -424,7 +367,7 @@ canvas#c {
   border-top: 1px solid var(--line);
 }
 @media (min-width: 780px) {
-  .panel {
+  #panel {
     width: min(1180px, calc(100% - 32px));
     grid-template-columns: 1fr 1fr;
     grid-template-areas: 'scene midi' 'scene sound' 'moon sound';
@@ -446,7 +389,7 @@ canvas#c {
   }
 }
 @media (min-width: 1200px) {
-  .panel {
+  #panel {
     width: min(1480px, calc(100% - 32px));
     grid-template-columns: 1fr 1fr 1fr;
     grid-template-areas: 'scene midi sound' 'scene moon sound';
@@ -469,10 +412,9 @@ canvas#c {
   gap: 10px 16px;
 }
 .label {
-  font-family: var(--mono);
-  font-size: 11px;
+  font: var(--name-font);
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--name-spacing);
   color: var(--muted);
   width: 64px;
   flex: none;
@@ -485,8 +427,10 @@ canvas#c {
   min-width: 0;
 }
 .slider span {
-  font-family: var(--mono);
-  font-size: 12px;
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
 
@@ -554,12 +498,13 @@ legend {
   cursor: pointer;
 }
 .modes span {
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   display: inline-block;
   padding: 5px 11px;
-  font-size: 13px;
-  font-weight: 500;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   color: var(--ink);
   background: var(--paper);
   cursor: pointer;
@@ -576,21 +521,40 @@ legend {
   color: var(--paper);
   border-color: var(--ink);
 }
+/* Groups sharing a row (the moon's Off and On, then its pull): one flow of buttons, each group still
+   its own for screen readers. */
+.modes .part {
+  display: contents;
+}
+/* A toggle that waits on another (the moon's pull, while it's off): greyed out, and not to be pressed. */
+.modes input:disabled,
+.modes input:disabled + span {
+  cursor: not-allowed;
+}
+.modes input:disabled + span {
+  opacity: 0.4;
+}
+.modes label:has(input:disabled):hover span {
+  border-color: var(--line);
+}
 /* A control that waits on another (the moon's, while it's off): greyed out, still usable. */
 .row.off {
   opacity: 0.4;
 }
 .spin-out {
-  font-family: var(--mono);
-  font-size: 12px;
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   min-width: 16ch;
   text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 .hit {
-  font: 500 13px var(--sans);
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   cursor: pointer;
   border: 1px dashed var(--ink);
   background: var(--paper);
@@ -602,8 +566,9 @@ legend {
 }
 #midi-status,
 #summon-status {
-  font-family: var(--mono);
-  font-size: 12px;
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--muted);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -616,7 +581,7 @@ legend {
 .modes span[data-map]::after,
 .hit[data-map]::after {
   content: attr(data-map);
-  font: 10px var(--mono);
+  font: var(--hint-font);
   letter-spacing: 0;
   text-transform: none;
   opacity: 0.7;
@@ -649,13 +614,16 @@ legend {
   min-width: 0;
 }
 .tempo-out {
-  font: 500 20px var(--mono);
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   min-width: 5ch;
-  letter-spacing: -0.02em;
 }
 .tempo-src {
-  font: 12px var(--mono);
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--muted);
   flex: 1 1 10ch;
   min-width: 0;
@@ -668,12 +636,14 @@ legend {
   padding: 5px 10px;
 }
 #device {
-  font: 13px var(--sans);
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--ink);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 5px 8px;
+  border-radius: var(--control-radius);
+  padding: 5px 10px;
   max-width: 100%;
   min-width: 0;
   flex: 1 1 160px;
@@ -693,8 +663,9 @@ legend {
   background: var(--ink);
 }
 #live-status {
-  font-family: var(--mono);
-  font-size: 12px;
+  font: var(--note-font);
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--muted);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -705,30 +676,8 @@ legend {
   align-items: center;
   gap: 6px;
 }
-.bpm i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ink);
-  opacity: 0.12;
-}
-/* MIDI light: red until a controller is connected, then green. */
-.midi {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.midi i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #e5484d;
-}
-.midi i[data-on] {
-  background: #30a46c;
-}
 /* (Ritual's ground is red: the light gets a black edge there.) */
-:root[data-ritual] .midi i {
+:root[data-ritual] .conn i {
   box-shadow: 0 0 0 1px #000;
 }
 .filectl {
@@ -746,17 +695,18 @@ legend {
   opacity: 0;
 }
 .btn {
-  font: 500 13px var(--sans);
+  font: var(--control-font);
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--ink);
   background: var(--paper);
-  border: 1px solid var(--ink);
-  border-radius: 6px;
-  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  padding: var(--control-pad);
   cursor: pointer;
 }
 .btn:hover {
-  background: var(--ink);
-  color: var(--paper);
+  border-color: var(--ink);
 }
 .btn:disabled {
   opacity: 0.35;
@@ -765,8 +715,10 @@ legend {
   color: var(--ink);
 }
 #fname {
-  font-family: var(--mono);
-  font-size: 12px;
+  font: var(--value-font);
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   min-width: 0;
   overflow-wrap: anywhere;

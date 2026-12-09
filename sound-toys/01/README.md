@@ -1,4 +1,6 @@
-# Particle Moon
+# Sound Toy 01
+
+Internal name: Particle Moon.
 
 An audio-reactive particle instrument. A disc or globe of 1,200–2,800 particles opens from a packed solid
 into a cloud, pulses on the kick, spins in time with the music and is disturbed by an orbiting moon. It

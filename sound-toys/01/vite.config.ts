@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => {
       },
       ...(single ? [singleFile()] : []),
       // In development: the lab's navigation, and its other experiments (see scripts/lab-dev.mjs).
-      labDevServer('sound-toys/particle-moon') as Plugin,
+      labDevServer('sound-toys/01') as Plugin,
     ],
     // Keep /*! licence comments through minification (Vite drops them by default).
     esbuild: { legalComments: 'inline' },

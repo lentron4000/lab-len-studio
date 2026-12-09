@@ -6,3 +6,16 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# Sound Toy 01 was Particle Moon; keep the old address (and its ?m= modes) working.
+[[redirects]]
+  from = "/sound-toys/particle-moon/*"
+  to = "/sound-toys/01/:splat"
+  status = 301
+
+# The studio's font (TWK Everett Mono, shared/fonts.css) is len.studio's, not in this repo: passed
+# through, so the lab loads it as its own.
+[[redirects]]
+  from = "/fonts/*"
+  to = "https://len.studio/fonts/:splat"
+  status = 200

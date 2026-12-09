@@ -1,5 +1,8 @@
 // Sound Toy — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
 // SPDX-License-Identifier: MIT. If you use or adapt this, credit "Sound Toy by Lenny Ford (len.studio)".
+import { isDark, onThemeChange } from '../../../shared/theme';
+import '../../../shared/fonts.css';
+import '../../../shared/controls.css';
 import '../../../shared/lab-nav.css';
 import './styles.css';
 import { AudioEngine } from './audio/audio-engine';
@@ -48,12 +51,10 @@ const LOOK_RADIO: Record<Look, string> = {
   refract: 'night-refract',
 };
 
-/** The system's light or dark setting. */
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
-
-/** The look to open on where the mode doesn't set one: Day or Night, as the system is set. */
-function systemLook(): Look {
-  return systemDark.matches ? 'dark' : 'day';
+/** The look to open on where the mode doesn't set one: Night (dark), unless Day (light) is picked in
+ * the lab's drawer (shared/theme.ts). */
+function labLook(): Look {
+  return isDark() ? 'dark' : 'day';
 }
 
 /** Particle count scales with screen area: dense enough to read as solid, light enough for phones. */
@@ -81,22 +82,15 @@ class App implements ControlHost {
   private readonly canvas = byId('c', HTMLCanvasElement);
   private readonly header = document.querySelector<HTMLElement>('.top')!;
   private readonly panel = byId('panel');
-  private readonly beatDot = byId('beat');
   private readonly readouts = {
-    rho: byId('rho'),
-    energy: byId('ek'),
-    bpm: byId('bpm'),
     tempo: byId('tempo-out'),
     tempoSource: byId('tempo-src'),
     auto: byId('tempo-auto'),
     level: byId('lvl'),
   };
   private readonly refreshTempoLabels: () => void;
-  private beatFlash = 0;
   private lastFrame = performance.now();
   private accumulator = 0;
-  private energy = 0;
-  private frameCount = 0;
   /** The opening: waiting on the loader, then the bloom. Physics starts once both are done. */
   private waiting = true;
   private bloom: Bloom | null = null;
@@ -189,7 +183,6 @@ class App implements ControlHost {
       this.director.touch('view');
       this.sim.camera.reset();
     });
-    byId('nn').textContent = this.sim.count.toLocaleString();
 
     const controls = bindControls(this);
     this.refreshTempoLabels = controls.refreshTempoLabels;
@@ -211,11 +204,11 @@ class App implements ControlHost {
       onNote,
       onPressure,
     );
-    this.setLook(this.mode.look ?? systemLook());
-    // While on Day or Night, follow the system as it changes (sunset, a manual switch).
-    systemDark.addEventListener('change', () => {
+    this.setLook(this.mode.look ?? labLook());
+    // While on Day or Night, follow the lab as it goes light or dark (the drawer's toggle).
+    onThemeChange(() => {
       if (!this.mode.look && (this.renderer.look === 'day' || this.renderer.look === 'dark'))
-        this.setLook(systemLook());
+        this.setLook(labLook());
     });
     // Opens with the controls hidden (bare, for projection); moving the pointer shows the Controls button, H toggles.
     controls.setPanel(false, false);
@@ -321,10 +314,6 @@ class App implements ControlHost {
     if (this.renderer.look === 'night') this.renderer.fireflies.wave(strength, nowSeconds());
   }
 
-  flashBeat(): void {
-    this.beatFlash = 1;
-  }
-
   setLook(look: Look): void {
     // A locked mode ignores N, MIDI toggles and anything else asking for another look.
     if (this.mode.look && look !== this.mode.look) return;
@@ -388,11 +377,8 @@ class App implements ControlHost {
     this.handleTransport();
     this.listen(dtMs / 1000);
     this.applyPan(dtMs / 1000);
-    this.beatDot.style.opacity = (0.12 + 0.88 * this.beatFlash).toFixed(2);
-    this.beatFlash *= 0.88;
 
     let steps = 0;
-    let ke = 0;
     if (this.waiting || this.bloom) {
       // Nothing moves under its own physics until the shape has bloomed.
       this.accumulator = 0;
@@ -401,20 +387,14 @@ class App implements ControlHost {
       this.sim.settle();
     }
     while (this.accumulator >= STEP_MS && steps < MAX_STEPS_PER_FRAME) {
-      ke = this.sim.step();
+      this.sim.step();
       this.accumulator -= STEP_MS;
       steps++;
     }
     if (steps === MAX_STEPS_PER_FRAME) this.accumulator = 0; // fell behind: drop time rather than spiral
-    if (steps) this.energy = this.energy * 0.9 + ke * 0.1;
 
     // Drawn between the last two steps, by how far into the next one this frame falls.
-    const dot = this.renderer.draw(Math.min(1, this.accumulator / STEP_MS), dtMs / STEP_MS);
-    if ((this.frameCount++ & 7) === 0) {
-      const re = this.sim.effectiveRadius();
-      this.readouts.rho.textContent = Math.min(1, (this.sim.count * dot * dot) / (re * re)).toFixed(2);
-      this.readouts.energy.textContent = this.energy.toFixed(2);
-    }
+    this.renderer.draw(Math.min(1, this.accumulator / STEP_MS), dtMs / STEP_MS);
     requestAnimationFrame((t) => {
       this.frame(t);
     });
@@ -442,7 +422,6 @@ class App implements ControlHost {
     for (const k of kicks) this.listener.kick(k, now);
     if (this.pulseOn === 'kick') for (const k of kicks) this.fire(k);
     for (let b = 0; b < beats; b++) {
-      this.beatFlash = 1;
       this.director.beat();
       if (this.audio.mode === 'demo') this.listener.kick(1, now);
       if (this.pulseOn === 'beat' || this.audio.mode === 'demo') this.fire(1);
@@ -502,7 +481,6 @@ class App implements ControlHost {
     const r = this.transport.readout(this.audio.mode);
     const { readouts } = this;
     readouts.tempo.textContent = r.bpm ? (Number.isInteger(r.bpm) ? String(r.bpm) : r.bpm.toFixed(1)) : '–';
-    readouts.bpm.textContent = r.bpm ? String(Math.round(r.bpm)) : '–';
     readouts.tempoSource.textContent = r.label;
     readouts.auto.hidden = !r.overridden;
     // Spin and orbit follow the tempo; with no source they fall back to the default.

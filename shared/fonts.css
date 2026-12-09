@@ -1,0 +1,36 @@
+/*!
+ * Len Studio Lab — Copyright (c) 2026 Lenny Ford, Len Studio (https://len.studio)
+ * MIT License (this file only; the font itself is licensed separately and isn't part of this repo).
+ */
+
+/* The studio's own mono, TWK Everett Mono, for the lab's labels, names and buttons (--mono). Its files
+   aren't in this repo: /fonts/* is passed through to len.studio's (netlify.toml on the live site,
+   scripts/lab-dev.mjs and scripts/lab-dashboard.mjs locally). Body text is Work Sans (--sans), from
+   Google Fonts. */
+@font-face {
+  font-family: 'TWKEverettMono';
+  src:
+    url('/fonts/TWKEverettMono-Light.woff2') format('woff2'),
+    url('/fonts/TWKEverettMono-Light.woff') format('woff');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'TWKEverettMono';
+  src:
+    url('/fonts/TWKEverettMono-Regular.woff2') format('woff2'),
+    url('/fonts/TWKEverettMono-Regular.woff') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'TWKEverettMono';
+  src:
+    url('/fonts/TWKEverettMono-Medium.woff2') format('woff2'),
+    url('/fonts/TWKEverettMono-Medium.woff') format('woff');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}

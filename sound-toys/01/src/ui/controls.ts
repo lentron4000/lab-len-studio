@@ -28,7 +28,6 @@ export interface ControlHost {
   pulseOn: 'kick' | 'beat';
   /** `played`: by the performer (lands at once, no wind-up). */
   fire(strength: number, played?: boolean): void;
-  flashBeat(): void;
   setLook(look: Look): void;
   /** Controls hidden: clear the screen for projection. */
   setBare(on: boolean): void;
@@ -116,13 +115,17 @@ export function bindControls(host: ControlHost): {
   onRadio('mode', (v) => {
     sim.mode = PHYSICS_MODES[v as PhysicsModeId];
   });
-  // Attract and Repel: toggles on top of the physics, at most one at a time.
+  // Attract and Repel: the moon's pull, toggles on top of the physics, at most one at a time. They sit
+  // with the moon's Off and On, and only work while it's on (see moonRows).
   const poles = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="pole"]'));
+  const setPole = (): void => {
+    const on = poles.find((p) => p.checked)?.value;
+    sim.pole = on === 'attract' ? 1 : on === 'repel' ? -1 : 0;
+  };
   for (const box of poles) {
     box.addEventListener('change', () => {
       if (box.checked) for (const other of poles) if (other !== box) other.checked = false;
-      const on = poles.find((p) => p.checked)?.value;
-      sim.pole = on === 'attract' ? 1 : on === 'repel' ? -1 : 0;
+      setPole();
     });
   }
 
@@ -145,10 +148,16 @@ export function bindControls(host: ControlHost): {
 
   const orbitRow = byId('orbit-row');
   const forceRow = byId('force-row');
-  // The moon's own controls stay in place, greyed out (still usable) while it's off.
+  // The moon's own controls stay in place, greyed out (still usable) while it's off; its pull, Attract
+  // and Repel, is disabled then (and let go of, if it was on).
   const moonRows = (): void => {
     orbitRow.classList.toggle('off', !sim.moon.enabled);
     forceRow.classList.toggle('off', !sim.moon.enabled);
+    for (const box of poles) {
+      box.disabled = !sim.moon.enabled;
+      if (box.disabled) box.checked = false;
+    }
+    setPole();
   };
   onRadio('moon', (v) => {
     sim.moon.enabled = v === 'on';
@@ -182,8 +191,14 @@ export function bindControls(host: ControlHost): {
     r.checked = true;
     r.dispatchEvent(new Event('change', { bubbles: true }));
   });
+  // Space (or P). (Not while a button, field or menu has the keys: Space is theirs.)
   window.addEventListener('keydown', (e) => {
-    if (isShortcut(e, 'p')) demoBtn.click();
+    const t = e.target;
+    const theirs = t instanceof HTMLButtonElement || t instanceof HTMLInputElement || t instanceof HTMLSelectElement;
+    if (e.code === 'Space' && !theirs && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      demoBtn.click();
+    } else if (isShortcut(e, 'p')) demoBtn.click();
   });
 
   onRadio('pulse', (v) => {
@@ -204,7 +219,6 @@ export function bindControls(host: ControlHost): {
   // ---- Tempo and pulse
   byId('tap').addEventListener('click', () => {
     transport.tap();
-    host.flashBeat();
   });
   byId('tempo-half').addEventListener('click', () => {
     transport.halve();
@@ -260,7 +274,6 @@ export function bindControls(host: ControlHost): {
     else if (isShortcut(e, 'n')) host.setLook(nextLook());
     else if (isShortcut(e, 't')) {
       transport.tap();
-      host.flashBeat();
     }
   });
 
