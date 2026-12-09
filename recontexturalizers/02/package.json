@@ -8,8 +8,7 @@
   "private": true,
   "lab": {
     "title": "RT02",
-    "summary": "Live camera on a broken TV.",
-    "hidden": true
+    "summary": "Live camera on a broken TV."
   },
   "type": "module",
   "scripts": {

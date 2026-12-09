@@ -8,8 +8,7 @@
   "private": true,
   "lab": {
     "title": "RT03",
-    "summary": "Video based pattern and texture filters.",
-    "hidden": true
+    "summary": "Video based pattern and texture filters."
   },
   "type": "module",
   "scripts": {

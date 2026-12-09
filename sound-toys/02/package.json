@@ -8,8 +8,7 @@
   "private": true,
   "lab": {
     "title": "ST02",
-    "summary": "Midi mappable visual synthesizer.",
-    "hidden": true
+    "summary": "Midi mappable visual synthesizer."
   },
   "type": "module",
   "scripts": {

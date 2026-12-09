@@ -7,8 +7,7 @@
   "homepage": "https://len.studio",
   "private": true,
   "lab": {
-    "title": "Face Card",
-    "hidden": true
+    "title": "Face Card"
   },
   "type": "module",
   "scripts": {
